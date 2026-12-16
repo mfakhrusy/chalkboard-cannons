@@ -1,6 +1,16 @@
 import { graphScale } from "./math.mjs";
-import { HAND, levelData } from "./levels.mjs";
-import { X0, X1, Y0, Y1, trace, solid, resolve } from "./physics.mjs";
+import { HAND, levelData, terrain } from "./levels.mjs";
+import {
+  X0,
+  X1,
+  Y0,
+  Y1,
+  trace,
+  solid,
+  resolve,
+  impact,
+  playerShot,
+} from "./physics.mjs";
 import { audio, SFX } from "./audio.mjs";
 import { record, stars } from "./ratings.mjs";
 const $ = (id) => document.getElementById(id);
@@ -58,6 +68,7 @@ const S = {
   hearts: 3,
   enemies: [],
   rocks: [],
+  walls: [],
   craters: [],
   trails: [],
   fx: [],
@@ -121,7 +132,10 @@ function build(L) {
       hit: 0,
     });
   }
-  S.rocks = d.r.map(([x, y, r]) => ({ x, y, r }));
+  Object.assign(S, terrain(L, d));
+  $("obstacles").textContent = S.walls.length
+    ? "Red aim cancels all hits. Locks are permanent. Numbers show hits left."
+    : "Red aim cancels all hits. Locked rocks never break.";
   S.skill = d.fire;
   const kk = idx - HAND.length;
   S.labels = kk <= 4;
@@ -196,17 +210,9 @@ function fire() {
     );
     return;
   }
-  let pts = trace(f, 0, X1 + 0.5, 0, Y1 + 1, graph.unit),
-    ev = resolve(S, pts, true),
-    zoom = false;
-  /* would the shot hit more if it could fly above/below the board? then let it, and zoom out to follow */
-  const ptsX = trace(f, 0, X1 + 0.5, 0, YMAX + 1, graph.unit),
-    evX = resolve(S, ptsX, true, YMAX);
-  if (evX.kills.length > ev.kills.length) {
-    pts = ptsX;
-    ev = evX;
-    zoom = true;
-    const last = ev.kills[ev.kills.length - 1].i;
+  const { pts, ev, zoom } = playerShot(S, f, graph.unit, YMAX);
+  if (zoom) {
+    const last = ev.block ? ev.stop : ev.kills.at(-1).i;
     let lo = 0,
       hi = 0;
     for (let i = 0; i <= last; i++) {
@@ -258,16 +264,21 @@ function fire() {
           : "Hit! +100",
       );
     } else {
-      const [x, y] = A.pts[A.pts.length - 1];
-      say(
-        (ev.crater
-          ? "Blocked by a rock at (" +
-            r1(graph.x(x)) +
-            ", " +
-            r1(graph.y(y)) +
-            "). "
-          : "Missed! ") + coach(f),
-      );
+      if (ev.block) {
+        const o = ev.block.obstacle;
+        const outcome = o.locked
+          ? "Locked " + (o.w ? "wall" : "rock") + ". Aim around it."
+          : o.w
+            ? o.hp
+              ? "Wall needs " +
+                o.hp +
+                " more hit" +
+                (o.hp === 1 ? "" : "s") +
+                "."
+              : "Wall broken! The way is clear."
+            : "Rock chipped. Try the opening.";
+        say("Shot blocked — no points. " + outcome, true);
+      } else say("Missed! " + coach(f));
     }
     if (k) {
       const e = ev.kills[0],
@@ -354,8 +365,7 @@ function enemyTurn() {
     lock(false);
   });
 }
-const r1 = (v) => Math.round(v * 10) / 10,
-  r2 = (v) => Math.round(v * 100) / 100;
+const r2 = (v) => Math.round(v * 100) / 100;
 function coach(f) {
   let best = null,
     bd = 1e9;
@@ -403,6 +413,8 @@ function coach(f) {
   );
 }
 function clearPath(f, xe) {
+  const { ev } = playerShot(S, f, graph.unit, YMAX);
+  if (ev.block) return false;
   for (let x = 0; x <= xe; x += 0.05) {
     const y = f(x);
     if (!isFinite(y) || solid(S, x, y)) return false;
@@ -425,7 +437,7 @@ function hint() {
       "). " +
       (clearPath((u) => (u * e.y) / e.x, e.x)
         ? "Try " + (y ? y + "(x+60)/" + (x + 60) : "0") + "."
-        : "A rock blocks the straight path. Try a curve or chip away the rock.");
+        : "Try a curve around the obstacle. Only unlocked obstacles break.");
     return;
   }
   let out = "";
@@ -509,7 +521,7 @@ function hint() {
   }
   $("hintOut").textContent =
     out ||
-    "Every path is blocked! Shoot the rocks to dig a tunnel. Each hit makes the hole bigger.";
+    "Try a different curve. Aim around locks or break through an unlocked obstacle.";
 }
 const BOOK = [
   ["x", "A straight line. Up 1 for every 1 across."],
@@ -765,6 +777,56 @@ function drawTerrain() {
     tctx.fill();
   }
   tctx.globalCompositeOperation = "source-over";
+  for (const r of S.rocks) if (r.locked) badge(r);
+  for (const wall of S.walls) {
+    if (wall.hp <= 0) continue;
+    const x = sx(wall.x - wall.w / 2),
+      y = sy(wall.y + wall.h / 2),
+      w = wall.w * u,
+      h = wall.h * u;
+    tctx.save();
+    tctx.fillStyle = wall.locked ? "#52667a" : "#b06748";
+    tctx.strokeStyle = wall.locked ? "#b4ddff" : "#ffce9f";
+    tctx.lineWidth = 1.5;
+    tctx.fillRect(x, y, w, h);
+    tctx.strokeRect(x, y, w, h);
+    tctx.beginPath();
+    for (let row = 1; row * u * 0.65 < h; row++) {
+      const top = y + row * u * 0.65;
+      tctx.moveTo(x, top);
+      tctx.lineTo(x + w, top);
+      if (row % 2) {
+        tctx.moveTo(x + w / 2, top);
+        tctx.lineTo(x + w / 2, top - u * 0.65);
+      }
+    }
+    tctx.stroke();
+    tctx.restore();
+    badge(wall);
+  }
+  function badge(o) {
+    tctx.save();
+    tctx.translate(sx(o.x), sy(o.y));
+    const size = Math.max(7, Math.min(13, u * 0.62));
+    tctx.fillStyle = "#152230";
+    tctx.beginPath();
+    tctx.arc(0, 0, size, 0, 7);
+    tctx.fill();
+    tctx.fillStyle = tctx.strokeStyle = o.locked ? "#aee2ff" : "#ffe4be";
+    if (o.locked) {
+      tctx.lineWidth = 1.7;
+      tctx.beginPath();
+      tctx.arc(0, -size * 0.17, size * 0.32, Math.PI, 2 * Math.PI);
+      tctx.stroke();
+      tctx.fillRect(-size * 0.48, -size * 0.18, size * 0.96, size * 0.72);
+    } else {
+      tctx.textAlign = "center";
+      tctx.textBaseline = "middle";
+      tctx.font = "bold " + size * 1.45 + "px system-ui";
+      tctx.fillText(o.hp, 0, 0);
+    }
+    tctx.restore();
+  }
 }
 function grid() {
   const z = (V.x1 - V.x0) / (X1 - X0),
@@ -1044,10 +1106,11 @@ function frame(t) {
       }
     if (A.i >= A.pts.length) {
       const ev = A.ev;
-      if (ev.crater) {
-        S.craters.push(ev.crater);
+      if (ev.block) {
+        impact(S, ev);
+        updatePreview();
         drawTerrain();
-        poof(ev.crater.x, ev.crater.y, "#b9c4cc", 14);
+        poof(ev.block.x, ev.block.y, "#b9c4cc", 14);
         SFX.rock();
       }
       if (ev.hitMe) {
@@ -1080,7 +1143,7 @@ function frame(t) {
   ctx.drawImage(terr, 0, 0, W, H);
   for (const z of S.trails) line(z.pts, z.pts.length, z.col, 2, 0.22);
   if (S.pf && $("pv").checked && !S.busy)
-    line(S.pf, S.pf.length, YEL, 2, 0.6, [6, 7]);
+    line(S.pf, S.pf.length, S.blockedPreview ? "#ff6969" : YEL, 2, 0.6, [6, 7]);
   for (const e of S.enemies)
     if (e.alive) {
       glitch(e, t);
@@ -1165,7 +1228,17 @@ function updatePreview() {
   try {
     const f = graph.compile(v);
     if (!isFinite(f(0))) return;
-    S.pf = trace(f, 0, Math.min(X1 + 0.5, S.pvLen), 0, Y1 + 1, graph.unit);
+    const path = trace(
+      f,
+      0,
+      Math.min(X1 + 0.5, S.pvLen),
+      0,
+      YMAX + 1,
+      graph.unit,
+    );
+    const predicted = resolve(S, path, true, YMAX);
+    S.blockedPreview = !!predicted.block;
+    S.pf = path.slice(0, predicted.stop + 1);
     const y0 = f(0),
       y1 = f(0.3);
     if (isFinite(y1) && Math.abs(y0) < 0.05)

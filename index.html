@@ -439,6 +439,7 @@ input:focus-visible {
           <span>Shots <b id="shots">0</b></span
           ><span id="goal"></span><span id="best"></span>
         </div>
+        <div id="obstacles" class="small"></div>
         <form id="fm" class="ctl" autocomplete="off">
           <label for="fx">y =</label>
           <input
@@ -501,7 +502,11 @@ input:focus-visible {
               The shot follows your curve to the right. Hit every pink glitch to
               clear the level. One shot can hit several!
             </li>
-            <li>Rocks stop shots, but each hit chips a hole in them.</li>
+            <li>
+              Hitting a rock or wall cancels all hits on that shot. Locked
+              obstacles never break. Other rocks chip away, and numbered walls
+              lose one point per impact.
+            </li>
             <li>
               From level 13 the glitches shoot back. Lose 3 hearts and you
               replay the level.
@@ -806,10 +811,14 @@ function resolve(S, pts, mine, lim = Y1 + 0.3) {
         ev.stop = i;
         return ev;
       }
-      if (solid(S, x, y)) {
+      const obstacle = obstacleAt(S, x, y);
+      if (obstacle) {
         pts[i] = [x, y];
         ev.stop = i;
-        ev.crater = { x, y, r: 1.3 };
+        // Nothing is awarded until the complete path has passed validation.
+        ev.kills.length = 0;
+        ev.block = { x, y, obstacle };
+        if (!obstacle.locked && !obstacle.w) ev.crater = { x, y, r: 1.3 };
         return ev;
       }
       if (mine) {
@@ -840,16 +849,49 @@ function resolve(S, pts, mine, lim = Y1 + 0.3) {
   }
   return ev;
 }
-function solid(S, x, y) {
+
+function obstacleAt(S, x, y) {
+  for (const w of S.walls || [])
+    if (
+      w.hp > 0 &&
+      Math.abs(x - w.x) <= w.w / 2 &&
+      Math.abs(y - w.y) <= w.h / 2
+    )
+      return w;
   for (const r of S.rocks)
-    if ((x - r.x) ** 2 + (y - r.y) ** 2 < r.r * r.r)
-      return !S.craters.some(
-        (c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r,
-      );
-  return false;
+    if ((x - r.x) ** 2 + (y - r.y) ** 2 <= r.r * r.r) {
+      if (
+        r.locked ||
+        !S.craters.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r)
+      )
+        return r;
+    }
+}
+function solid(S, x, y) {
+  return !!obstacleAt(S, x, y);
+}
+// Only apply damage at impact. Previewing and evaluating a second path are pure.
+function impact(S, ev) {
+  if (!ev.block) return;
+  const o = ev.block.obstacle;
+  if (o.locked) return;
+  if (o.w) o.hp = Math.max(0, o.hp - 1);
+  else S.craters.push(ev.crater);
+}
+function playerShot(S, f, unit, maxY) {
+  const pts = trace(f, 0, X1 + 0.5, 0, Y1 + 1, unit),
+    ev = resolve(S, pts, true);
+  if (ev.block || ev.kills.some((k) => k.boss)) return { pts, ev, zoom: false };
+  if (pts.at(-1)[0] < X1 + 0.5 || ev.stop < pts.length - 1) {
+    const full = trace(f, 0, X1 + 0.5, 0, maxY + 1, unit),
+      extended = resolve(S, full, true, maxY);
+    if (extended.block || extended.kills.length > ev.kills.length)
+      return { pts: full, ev: extended, zoom: true };
+  }
+  return { pts, ev, zoom: false };
 }
 
-return {X0,X1,Y0,Y1,trace,resolve,solid};})();
+return {X0,X1,Y0,Y1,trace,resolve,solid,impact,playerShot};})();
 modules.levels=(()=>{
 /* ---------- levels ---------- */
 const HAND = [
@@ -932,7 +974,7 @@ const HAND = [
     e: [[18, 6]],
     r: [[9, 6.5, 2.2]],
     fire: 0,
-    tip: "Your first rock! Rocks stop shots. This glitch is 6 up and 18 across. 6 ÷ 18 is one third, so try <b>x/3</b>.",
+    tip: "Your first breakable rock! Rocks stop shots. This glitch is 6 up and 18 across. 6 ÷ 18 is one third, so try <b>x/3</b>.",
   },
   {
     n: "Arches (parabolas)",
@@ -1127,7 +1169,70 @@ function levelData(L) {
   return { d, isBoss, idx };
 }
 
-return {HAND,levelData};})();
+// Leave the early lesson curves clear. Later walls grow from alternating edges.
+// Reserve every boss destination, including those not occupied at spawn.
+function terrain(level, d) {
+  const guard = { x: 1.5, y: -5.5, r: level >= 21 ? 1.25 : 0.95, locked: true };
+  const rocks = d.r
+    .map(([x, y, r]) => ({ x, y, r }))
+    .filter(
+      (r) => Math.hypot(r.x - guard.x, r.y - guard.y) > r.r + guard.r + 0.25,
+    );
+  rocks.push(guard);
+  const walls = [];
+  const targets = [
+    ...d.e.map(([x, y]) => [x, y, 1.15]),
+    ...(d.boss?.spots || []).map(([x, y]) => [x, y, 2]),
+  ];
+  const count = level < 7 ? 0 : level < 21 ? 1 : level < 36 ? 2 : 3;
+  for (let i = 0; i < count; i++) {
+    const locked =
+      level >= 15 && (i === 0 ? level % 3 !== 1 : i === 2 && level >= 46);
+    const hp = locked ? Infinity : level < 11 ? 1 : level < 26 ? 2 : 3;
+    const height =
+      level < 11
+        ? 5
+        : level < 15
+          ? 6
+          : level < 21
+            ? 7
+            : Math.min(16, 9 + Math.floor((level - 21) / 4));
+    const preferred =
+      level < 21
+        ? level === 17 || level === 18
+          ? 1
+          : -1
+        : (level + i) % 2
+          ? 1
+          : -1;
+    const left = [4, 10, 17][i],
+      right = [8, 16, 24][i];
+    search: for (let h = height; h >= 4; h -= 2) {
+      for (const side of [preferred, -preferred]) {
+        for (let x = left; x <= right; x += 0.5) {
+          const y = side * (12 - h / 2),
+            w = 1.1;
+          const overlaps = (a, b, r) =>
+            Math.hypot(
+              Math.max(0, Math.abs(a - x) - w / 2),
+              Math.max(0, Math.abs(b - y) - h / 2),
+            ) <
+            r + 0.25;
+          if (
+            targets.some((p) => overlaps(...p)) ||
+            rocks.some((r) => overlaps(r.x, r.y, r.r))
+          )
+            continue;
+          walls.push({ x, y, w, h, hp, locked });
+          break search;
+        }
+      }
+    }
+  }
+  return { rocks, walls };
+}
+
+return {HAND,levelData,terrain};})();
 modules.ratings=(()=>{
 function stars(shots, par, hearts) {
   if (shots <= par && hearts === 3) return 3;
@@ -1254,8 +1359,18 @@ document.addEventListener("pointerdown", audio, { once: true });
 return {audio,SFX};})();
 modules.game=(()=>{
 const { graphScale }=modules.math;
-const { HAND, levelData }=modules.levels;
-const { X0, X1, Y0, Y1, trace, solid, resolve }=modules.physics;
+const { HAND, levelData, terrain }=modules.levels;
+const {
+  X0,
+  X1,
+  Y0,
+  Y1,
+  trace,
+  solid,
+  resolve,
+  impact,
+  playerShot,
+}=modules.physics;
 const { audio, SFX }=modules.audio;
 const { record, stars }=modules.ratings;
 const $ = (id) => document.getElementById(id);
@@ -1313,6 +1428,7 @@ const S = {
   hearts: 3,
   enemies: [],
   rocks: [],
+  walls: [],
   craters: [],
   trails: [],
   fx: [],
@@ -1376,7 +1492,10 @@ function build(L) {
       hit: 0,
     });
   }
-  S.rocks = d.r.map(([x, y, r]) => ({ x, y, r }));
+  Object.assign(S, terrain(L, d));
+  $("obstacles").textContent = S.walls.length
+    ? "Red aim cancels all hits. Locks are permanent. Numbers show hits left."
+    : "Red aim cancels all hits. Locked rocks never break.";
   S.skill = d.fire;
   const kk = idx - HAND.length;
   S.labels = kk <= 4;
@@ -1451,17 +1570,9 @@ function fire() {
     );
     return;
   }
-  let pts = trace(f, 0, X1 + 0.5, 0, Y1 + 1, graph.unit),
-    ev = resolve(S, pts, true),
-    zoom = false;
-  /* would the shot hit more if it could fly above/below the board? then let it, and zoom out to follow */
-  const ptsX = trace(f, 0, X1 + 0.5, 0, YMAX + 1, graph.unit),
-    evX = resolve(S, ptsX, true, YMAX);
-  if (evX.kills.length > ev.kills.length) {
-    pts = ptsX;
-    ev = evX;
-    zoom = true;
-    const last = ev.kills[ev.kills.length - 1].i;
+  const { pts, ev, zoom } = playerShot(S, f, graph.unit, YMAX);
+  if (zoom) {
+    const last = ev.block ? ev.stop : ev.kills.at(-1).i;
     let lo = 0,
       hi = 0;
     for (let i = 0; i <= last; i++) {
@@ -1513,16 +1624,21 @@ function fire() {
           : "Hit! +100",
       );
     } else {
-      const [x, y] = A.pts[A.pts.length - 1];
-      say(
-        (ev.crater
-          ? "Blocked by a rock at (" +
-            r1(graph.x(x)) +
-            ", " +
-            r1(graph.y(y)) +
-            "). "
-          : "Missed! ") + coach(f),
-      );
+      if (ev.block) {
+        const o = ev.block.obstacle;
+        const outcome = o.locked
+          ? "Locked " + (o.w ? "wall" : "rock") + ". Aim around it."
+          : o.w
+            ? o.hp
+              ? "Wall needs " +
+                o.hp +
+                " more hit" +
+                (o.hp === 1 ? "" : "s") +
+                "."
+              : "Wall broken! The way is clear."
+            : "Rock chipped. Try the opening.";
+        say("Shot blocked — no points. " + outcome, true);
+      } else say("Missed! " + coach(f));
     }
     if (k) {
       const e = ev.kills[0],
@@ -1609,8 +1725,7 @@ function enemyTurn() {
     lock(false);
   });
 }
-const r1 = (v) => Math.round(v * 10) / 10,
-  r2 = (v) => Math.round(v * 100) / 100;
+const r2 = (v) => Math.round(v * 100) / 100;
 function coach(f) {
   let best = null,
     bd = 1e9;
@@ -1658,6 +1773,8 @@ function coach(f) {
   );
 }
 function clearPath(f, xe) {
+  const { ev } = playerShot(S, f, graph.unit, YMAX);
+  if (ev.block) return false;
   for (let x = 0; x <= xe; x += 0.05) {
     const y = f(x);
     if (!isFinite(y) || solid(S, x, y)) return false;
@@ -1680,7 +1797,7 @@ function hint() {
       "). " +
       (clearPath((u) => (u * e.y) / e.x, e.x)
         ? "Try " + (y ? y + "(x+60)/" + (x + 60) : "0") + "."
-        : "A rock blocks the straight path. Try a curve or chip away the rock.");
+        : "Try a curve around the obstacle. Only unlocked obstacles break.");
     return;
   }
   let out = "";
@@ -1764,7 +1881,7 @@ function hint() {
   }
   $("hintOut").textContent =
     out ||
-    "Every path is blocked! Shoot the rocks to dig a tunnel. Each hit makes the hole bigger.";
+    "Try a different curve. Aim around locks or break through an unlocked obstacle.";
 }
 const BOOK = [
   ["x", "A straight line. Up 1 for every 1 across."],
@@ -2020,6 +2137,56 @@ function drawTerrain() {
     tctx.fill();
   }
   tctx.globalCompositeOperation = "source-over";
+  for (const r of S.rocks) if (r.locked) badge(r);
+  for (const wall of S.walls) {
+    if (wall.hp <= 0) continue;
+    const x = sx(wall.x - wall.w / 2),
+      y = sy(wall.y + wall.h / 2),
+      w = wall.w * u,
+      h = wall.h * u;
+    tctx.save();
+    tctx.fillStyle = wall.locked ? "#52667a" : "#b06748";
+    tctx.strokeStyle = wall.locked ? "#b4ddff" : "#ffce9f";
+    tctx.lineWidth = 1.5;
+    tctx.fillRect(x, y, w, h);
+    tctx.strokeRect(x, y, w, h);
+    tctx.beginPath();
+    for (let row = 1; row * u * 0.65 < h; row++) {
+      const top = y + row * u * 0.65;
+      tctx.moveTo(x, top);
+      tctx.lineTo(x + w, top);
+      if (row % 2) {
+        tctx.moveTo(x + w / 2, top);
+        tctx.lineTo(x + w / 2, top - u * 0.65);
+      }
+    }
+    tctx.stroke();
+    tctx.restore();
+    badge(wall);
+  }
+  function badge(o) {
+    tctx.save();
+    tctx.translate(sx(o.x), sy(o.y));
+    const size = Math.max(7, Math.min(13, u * 0.62));
+    tctx.fillStyle = "#152230";
+    tctx.beginPath();
+    tctx.arc(0, 0, size, 0, 7);
+    tctx.fill();
+    tctx.fillStyle = tctx.strokeStyle = o.locked ? "#aee2ff" : "#ffe4be";
+    if (o.locked) {
+      tctx.lineWidth = 1.7;
+      tctx.beginPath();
+      tctx.arc(0, -size * 0.17, size * 0.32, Math.PI, 2 * Math.PI);
+      tctx.stroke();
+      tctx.fillRect(-size * 0.48, -size * 0.18, size * 0.96, size * 0.72);
+    } else {
+      tctx.textAlign = "center";
+      tctx.textBaseline = "middle";
+      tctx.font = "bold " + size * 1.45 + "px system-ui";
+      tctx.fillText(o.hp, 0, 0);
+    }
+    tctx.restore();
+  }
 }
 function grid() {
   const z = (V.x1 - V.x0) / (X1 - X0),
@@ -2299,10 +2466,11 @@ function frame(t) {
       }
     if (A.i >= A.pts.length) {
       const ev = A.ev;
-      if (ev.crater) {
-        S.craters.push(ev.crater);
+      if (ev.block) {
+        impact(S, ev);
+        updatePreview();
         drawTerrain();
-        poof(ev.crater.x, ev.crater.y, "#b9c4cc", 14);
+        poof(ev.block.x, ev.block.y, "#b9c4cc", 14);
         SFX.rock();
       }
       if (ev.hitMe) {
@@ -2335,7 +2503,7 @@ function frame(t) {
   ctx.drawImage(terr, 0, 0, W, H);
   for (const z of S.trails) line(z.pts, z.pts.length, z.col, 2, 0.22);
   if (S.pf && $("pv").checked && !S.busy)
-    line(S.pf, S.pf.length, YEL, 2, 0.6, [6, 7]);
+    line(S.pf, S.pf.length, S.blockedPreview ? "#ff6969" : YEL, 2, 0.6, [6, 7]);
   for (const e of S.enemies)
     if (e.alive) {
       glitch(e, t);
@@ -2420,7 +2588,17 @@ function updatePreview() {
   try {
     const f = graph.compile(v);
     if (!isFinite(f(0))) return;
-    S.pf = trace(f, 0, Math.min(X1 + 0.5, S.pvLen), 0, Y1 + 1, graph.unit);
+    const path = trace(
+      f,
+      0,
+      Math.min(X1 + 0.5, S.pvLen),
+      0,
+      YMAX + 1,
+      graph.unit,
+    );
+    const predicted = resolve(S, path, true, YMAX);
+    S.blockedPreview = !!predicted.block;
+    S.pf = path.slice(0, predicted.stop + 1);
     const y0 = f(0),
       y1 = f(0.3);
     if (isFinite(y1) && Math.abs(y0) < 0.05)

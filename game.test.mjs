@@ -58,3 +58,93 @@ test("Wide scale shows the entire shifted sech peak and hits at its apex", () =>
   assert.equal(resolve(s, pts, true).kills.length, 1);
   assert.equal(graphScale(false).compile("2x")(4), 8);
 });
+import { terrain } from "./src/levels.mjs";
+import { impact, playerShot, solid } from "./src/physics.mjs";
+function stage(level) {
+  const { d } = levelData(level);
+  return {
+    ...terrain(level, d),
+    craters: [],
+    enemies: d.e.map(([x, y]) => ({ x, y, r: 0.85, alive: true })),
+  };
+}
+test("the wide sweep hits a locked stone on repeated attempts", () => {
+  const s = stage(2),
+    g = graphScale(true);
+  for (let i = 0; i < 3; i++) {
+    const { ev } = playerShot(s, g.compile("sin(x90)50"), 4, 35);
+    assert.ok(ev.block.obstacle.locked);
+    assert.equal(ev.kills.length, 0);
+    impact(s, ev);
+    assert.equal(s.craters.length, 0);
+  }
+  assert.equal(playerShot(s, g.compile("0"), 4, 35).ev.kills.length, 2);
+});
+test("a stone after a target cancels all credit, but chips at impact", () => {
+  const s = board();
+  s.enemies[0].x = 5;
+  s.rocks = [{ x: 10, y: 0, r: 2 }];
+  const { ev } = playerShot(s, () => 0, 1, 35);
+  assert.deepEqual(ev.kills, []);
+  assert.equal(s.craters.length, 0);
+  impact(s, ev);
+  assert.equal(s.craters.length, 1);
+  assert.equal(solid(s, ev.block.x, 0), false);
+});
+test("numbered walls break, locked walls persist, and restart restores terrain", () => {
+  for (const level of [7, 11, 15]) {
+    const s = stage(level),
+      w = s.walls[0],
+      fn = () => w.y;
+    const hits = level === 7 ? 1 : level === 11 ? 2 : Infinity;
+    assert.equal(w.hp, hits);
+    for (let i = 0; i < Math.min(hits, 4); i++) {
+      const { ev } = playerShot(s, fn, 1, 35);
+      assert.equal(ev.block.obstacle, w);
+      assert.equal(w.hp, hits - i);
+      impact(s, ev);
+    }
+    assert.equal(solid(s, w.x, w.y), w.locked);
+    assert.equal(stage(level).walls[0].hp, hits);
+  }
+});
+test("lesson shots can still reach their targets", () => {
+  for (const [l, expr] of [
+    [1, "0"],
+    [2, "0"],
+    [3, "0.5x"],
+    [4, "x"],
+    [6, "2x"],
+    [7, "-0.5x"],
+    [8, "-x"],
+    [9, "3"],
+    [11, "x/3"],
+    [12, "-0.1x(x-14)"],
+    [13, "-0.05x(x-20)"],
+    [14, "-0.25x-0.08x(x-16)"],
+    [16, "4sin(x/3)"],
+    [17, "3cos(x/2)-3"],
+    [18, "abs(x-10)-10"],
+    [19, "3floor(x/8)"],
+  ]) {
+    const { ev } = playerShot(stage(l), compile(expr), 1, 35);
+    assert.ok(ev.kills.length > 0, "level " + l);
+  }
+});
+test("walls leave a gap and clear every target and boss position", () => {
+  for (let l = 1; l <= 300; l++) {
+    const { d } = levelData(l),
+      { walls } = terrain(l, d);
+    for (const w of walls) {
+      assert.ok(w.h < 24);
+      for (const [x, y] of [...d.e, ...(d.boss?.spots || [])]) {
+        assert.ok(
+          Math.hypot(
+            Math.max(0, Math.abs(x - w.x) - w.w / 2),
+            Math.max(0, Math.abs(y - w.y) - w.h / 2),
+          ) > 1,
+        );
+      }
+    }
+  }
+});

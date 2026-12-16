@@ -79,7 +79,7 @@ export const HAND = [
     e: [[18, 6]],
     r: [[9, 6.5, 2.2]],
     fire: 0,
-    tip: "Your first rock! Rocks stop shots. This glitch is 6 up and 18 across. 6 ÷ 18 is one third, so try <b>x/3</b>.",
+    tip: "Your first breakable rock! Rocks stop shots. This glitch is 6 up and 18 across. 6 ÷ 18 is one third, so try <b>x/3</b>.",
   },
   {
     n: "Arches (parabolas)",
@@ -272,4 +272,67 @@ export function levelData(L) {
     };
   }
   return { d, isBoss, idx };
+}
+
+// Leave the early lesson curves clear. Later walls grow from alternating edges.
+// Reserve every boss destination, including those not occupied at spawn.
+export function terrain(level, d) {
+  const guard = { x: 1.5, y: -5.5, r: level >= 21 ? 1.25 : 0.95, locked: true };
+  const rocks = d.r
+    .map(([x, y, r]) => ({ x, y, r }))
+    .filter(
+      (r) => Math.hypot(r.x - guard.x, r.y - guard.y) > r.r + guard.r + 0.25,
+    );
+  rocks.push(guard);
+  const walls = [];
+  const targets = [
+    ...d.e.map(([x, y]) => [x, y, 1.15]),
+    ...(d.boss?.spots || []).map(([x, y]) => [x, y, 2]),
+  ];
+  const count = level < 7 ? 0 : level < 21 ? 1 : level < 36 ? 2 : 3;
+  for (let i = 0; i < count; i++) {
+    const locked =
+      level >= 15 && (i === 0 ? level % 3 !== 1 : i === 2 && level >= 46);
+    const hp = locked ? Infinity : level < 11 ? 1 : level < 26 ? 2 : 3;
+    const height =
+      level < 11
+        ? 5
+        : level < 15
+          ? 6
+          : level < 21
+            ? 7
+            : Math.min(16, 9 + Math.floor((level - 21) / 4));
+    const preferred =
+      level < 21
+        ? level === 17 || level === 18
+          ? 1
+          : -1
+        : (level + i) % 2
+          ? 1
+          : -1;
+    const left = [4, 10, 17][i],
+      right = [8, 16, 24][i];
+    search: for (let h = height; h >= 4; h -= 2) {
+      for (const side of [preferred, -preferred]) {
+        for (let x = left; x <= right; x += 0.5) {
+          const y = side * (12 - h / 2),
+            w = 1.1;
+          const overlaps = (a, b, r) =>
+            Math.hypot(
+              Math.max(0, Math.abs(a - x) - w / 2),
+              Math.max(0, Math.abs(b - y) - h / 2),
+            ) <
+            r + 0.25;
+          if (
+            targets.some((p) => overlaps(...p)) ||
+            rocks.some((r) => overlaps(r.x, r.y, r.r))
+          )
+            continue;
+          walls.push({ x, y, w, h, hp, locked });
+          break search;
+        }
+      }
+    }
+  }
+  return { rocks, walls };
 }

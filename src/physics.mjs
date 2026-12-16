@@ -42,10 +42,14 @@ export function resolve(S, pts, mine, lim = Y1 + 0.3) {
         ev.stop = i;
         return ev;
       }
-      if (solid(S, x, y)) {
+      const obstacle = obstacleAt(S, x, y);
+      if (obstacle) {
         pts[i] = [x, y];
         ev.stop = i;
-        ev.crater = { x, y, r: 1.3 };
+        // Nothing is awarded until the complete path has passed validation.
+        ev.kills.length = 0;
+        ev.block = { x, y, obstacle };
+        if (!obstacle.locked && !obstacle.w) ev.crater = { x, y, r: 1.3 };
         return ev;
       }
       if (mine) {
@@ -76,11 +80,44 @@ export function resolve(S, pts, mine, lim = Y1 + 0.3) {
   }
   return ev;
 }
-export function solid(S, x, y) {
+
+function obstacleAt(S, x, y) {
+  for (const w of S.walls || [])
+    if (
+      w.hp > 0 &&
+      Math.abs(x - w.x) <= w.w / 2 &&
+      Math.abs(y - w.y) <= w.h / 2
+    )
+      return w;
   for (const r of S.rocks)
-    if ((x - r.x) ** 2 + (y - r.y) ** 2 < r.r * r.r)
-      return !S.craters.some(
-        (c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r,
-      );
-  return false;
+    if ((x - r.x) ** 2 + (y - r.y) ** 2 <= r.r * r.r) {
+      if (
+        r.locked ||
+        !S.craters.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r)
+      )
+        return r;
+    }
+}
+export function solid(S, x, y) {
+  return !!obstacleAt(S, x, y);
+}
+// Only apply damage at impact. Previewing and evaluating a second path are pure.
+export function impact(S, ev) {
+  if (!ev.block) return;
+  const o = ev.block.obstacle;
+  if (o.locked) return;
+  if (o.w) o.hp = Math.max(0, o.hp - 1);
+  else S.craters.push(ev.crater);
+}
+export function playerShot(S, f, unit, maxY) {
+  const pts = trace(f, 0, X1 + 0.5, 0, Y1 + 1, unit),
+    ev = resolve(S, pts, true);
+  if (ev.block || ev.kills.some((k) => k.boss)) return { pts, ev, zoom: false };
+  if (pts.at(-1)[0] < X1 + 0.5 || ev.stop < pts.length - 1) {
+    const full = trace(f, 0, X1 + 0.5, 0, maxY + 1, unit),
+      extended = resolve(S, full, true, maxY);
+    if (extended.block || extended.kills.length > ev.kills.length)
+      return { pts: full, ev: extended, zoom: true };
+  }
+  return { pts, ev, zoom: false };
 }

@@ -28,3 +28,11 @@ Edit src, rebuild and reload. Commit the generated index.html alongside source c
 ## Smoke test
 
 On level 2 in Classic, preview sin(90x) and check the wave reaches the right edge. Fire it to clear both targets. Replay, verify shots reset, and advance with 0. Refresh to check the saved level. Later practice levels intentionally shorten the aiming guide while shots retain full range.
+
+## Obstacles
+
+A red guide warns of a collision within the visible aiming range. Hitting terrain cancels the entire shot, including earlier hits. Ordinary rocks chip away. Locked rocks and walls stay intact. Each impact removes one point from a numbered wall, and the shot that breaks it still stops. Restarting restores the terrain.
+
+- Level 1 introduces a locked rock below the launch path.
+- Level 7 introduces one-hit walls. Two-hit walls appear at 11 and three-hit walls at 26.
+- Level 15 introduces locked walls. From levels 21 and 36, stages can include up to two and three walls respectively. Placement reserves space for enemies and boss moves.

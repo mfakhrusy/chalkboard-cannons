@@ -55,6 +55,7 @@
           <span>Shots <b id="shots">0</b></span
           ><span id="goal"></span><span id="best"></span>
         </div>
+        <div id="obstacles" class="small"></div>
         <form id="fm" class="ctl" autocomplete="off">
           <label for="fx">y =</label>
           <input
@@ -117,7 +118,11 @@
               The shot follows your curve to the right. Hit every pink glitch to
               clear the level. One shot can hit several!
             </li>
-            <li>Rocks stop shots, but each hit chips a hole in them.</li>
+            <li>
+              Hitting a rock or wall cancels all hits on that shot. Locked
+              obstacles never break. Other rocks chip away, and numbered walls
+              lose one point per impact.
+            </li>
             <li>
               From level 13 the glitches shoot back. Lose 3 hearts and you
               replay the level.
