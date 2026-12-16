@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chalkboard Cannons</title>
+    <meta
+      name="description"
+      content="A single-player math game played on a chalkboard graph. You type a function such as 0.5x or 4sin(x/3) and your shot flies along that curve to hit pink glitch monsters, while rocks block the way. Early levels are gentle practice; later levels add more rocks and enemies that fire back with better aim. A function-graphing artillery game for learning slopes, parabolas and waves."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Nunito:wght@400;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <h1>Chalkboard Cannons</h1>
+      <div class="stats">
+        <span>Level <b id="lv">1</b></span
+        ><span id="hearts" aria-label="hearts"></span
+        ><span>Score <b id="sc">0</b></span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section>
+        <div class="frame">
+          <div class="board">
+            <canvas
+              id="cv"
+              aria-label="Game board: a graph with your cannon at the origin"
+            ></canvas>
+            <div id="ov" class="ov" hidden>
+              <div>
+                <h2 id="ovT"></h2>
+                <p id="ovP"></p>
+                <span id="ovB"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mission">
+          <span>Shots <b id="shots">0</b></span
+          ><span id="goal"></span><span id="best"></span>
+        </div>
+        <form id="fm" class="ctl" autocomplete="off">
+          <label for="fx">y =</label>
+          <input
+            type="text"
+            id="fx"
+            spellcheck="false"
+            autocapitalize="off"
+            placeholder="type a function, like 0.5x"
+          />
+          <button id="fire" type="submit">Fire!</button>
+        </form>
+        <div class="chips" id="chips">
+          <button type="button" data-i="x">x</button
+          ><button type="button" data-i="^2">x²</button
+          ><button type="button" data-i="()">( )</button>
+          <button type="button" data-i="^3">x³</button
+          ><button type="button" data-i="/">÷</button>
+          <button type="button" data-i="sin()">sin</button
+          ><button type="button" data-i="cos()">cos</button
+          ><button type="button" data-i="tan()">tan</button>
+          <button type="button" data-i="abs()">abs</button
+          ><button type="button" data-i="sqrt()">sqrt</button>
+          <button type="button" data-i="log()">log</button
+          ><button type="button" data-i="exp()">exp</button>
+          <button type="button" data-i="floor()">floor</button
+          ><button type="button" data-i="atan()">atan</button
+          ><button type="button" data-i="tanh()">tanh</button
+          ><button type="button" data-i="sech()">sech</button
+          ><button type="button" data-i="!">n!</button
+          ><button type="button" data-i="pi">π</button
+          ><button type="button" data-i="CLR">clear</button>
+        </div>
+        <p id="msg" role="status" class="msg" aria-live="polite"></p>
+      </section>
+      <aside class="side">
+        <div class="note">
+          <h2 id="tt">Level 1</h2>
+          <p id="tip"></p>
+          <button id="hintB" type="button" class="ghost hb">
+            Need a hint?
+          </button>
+          <p id="hintOut" class="hint" aria-live="polite"></p>
+        </div>
+        <div class="note">
+          <h2>Shape book</h2>
+          <p class="small">
+            Every function makes a shape. Tap one to see it on the board.
+          </p>
+          <div id="book" class="book"></div>
+        </div>
+        <div class="note">
+          <h2>How to play</h2>
+          <ul>
+            <li>
+              Your yellow cannon sits at (0, 0). Type a function and press
+              <strong>Fire</strong> or Enter.
+            </li>
+            <li>
+              The shot follows your curve to the right. Hit every pink glitch to
+              clear the level. One shot can hit several!
+            </li>
+            <li>Rocks stop shots, but each hit chips a hole in them.</li>
+            <li>
+              From level 13 the glitches shoot back. Lose 3 hearts and you
+              replay the level.
+            </li>
+            <li>
+              Every 5th level is a boss! Bosses take several hits, jump to a new
+              spot after each one, and always fire back.
+            </li>
+            <li>Touch or hover the board to read coordinates.</li>
+          </ul>
+        </div>
+        <label class="tog"
+          ><input type="checkbox" id="pv" checked /> Show my aiming line</label
+        >
+        <label class="tog"
+          ><input type="checkbox" id="snd" checked /> Sound effects</label
+        >
+        <button id="restart" type="button" class="ghost">
+          Restart this level
+        </button>
+        <p class="small">Progress is saved in this browser.</p>
+      </aside>
+    </main>
+    <script>
+      /*GAME*/
+    </script>
+  </body>
+</html>

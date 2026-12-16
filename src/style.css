@@ -1,0 +1,375 @@
+/* VOICE: playful classroom, cheerful but calm, a game for a kid learning graphs
+   IDEA: a real chalkboard in a wooden frame hung on a sunny classroom wall
+   PICTURE: the board itself, a live graph where chalk curves fly between a yellow cannon and pink glitches
+   COLOUR and TYPE: sunflower wall, slate board, chalk white, yellow chalk, pink chalk; Gochi Hand + Nunito
+   LAYOUT: board leads at full width, controls right under it, teacher's notes beside it on wide screens */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4c542, #2b2410);
+  --ink: light-dark(#2a1d05, #f6ead0);
+  --card: light-dark(#fff4d0, #3a3017);
+  --line: light-dark(#d9a92a, #5a4a20);
+  --board: #23292c;
+  --chalk: #eef0ea;
+  --yel: #ffd84d;
+  --pink: #ff7eb0;
+  --wood: #8b5a2b;
+  --soft: light-dark(#6b5418, #c9b88f);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.55 Nunito,
+    system-ui,
+    sans-serif;
+  overflow-x: clip;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 18px max(4vw, 14px) 10px;
+  max-width: 1300px;
+  margin: auto;
+}
+h1 {
+  font:
+    400 clamp(32px, 5vw, 48px) / 1.05 "Gochi Hand",
+    cursive;
+  margin: 0;
+}
+.stats {
+  display: flex;
+  gap: 18px;
+  font-weight: 700;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.stats b {
+  font-size: 20px;
+}
+#hearts {
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: #d6245f;
+}
+#hearts .gone {
+  opacity: 0.25;
+}
+.wrap {
+  display: grid;
+  gap: 20px;
+  padding: 0 max(4vw, 14px) 32px;
+  max-width: 1300px;
+  margin: auto;
+}
+@media (min-width: 980px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+.frame {
+  background: linear-gradient(135deg, #a06a36, var(--wood) 40%, #6e4420);
+  padding: clamp(8px, 1.4vw, 16px);
+  border-radius: 10px;
+  box-shadow:
+    0 10px 0 rgba(0, 0, 0, 0.15),
+    0 18px 30px rgba(0, 0, 0, 0.22);
+}
+.board {
+  position: relative;
+  aspect-ratio: 4/3;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--board);
+}
+.board canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.ov {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 24, 26, 0.72);
+  padding: 16px;
+}
+.ov[hidden] {
+  display: none;
+}
+.ov div {
+  background: var(--board);
+  border: 3px dashed var(--chalk);
+  border-radius: 14px;
+  color: var(--chalk);
+  padding: 22px 26px;
+  max-width: 420px;
+  text-align: center;
+}
+.ov h2 {
+  font:
+    400 36px/1.05 "Gochi Hand",
+    cursive;
+  margin: 0 0 8px;
+  color: var(--yel);
+}
+.ov p {
+  margin: 0 0 16px;
+}
+.ctl {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  align-items: center;
+}
+.ctl label {
+  font:
+    400 30px "Gochi Hand",
+    cursive;
+  flex: none;
+}
+input[type="text"] {
+  flex: 1;
+  font:
+    700 20px/1 ui-monospace,
+    Consolas,
+    monospace;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 3px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  min-height: 52px;
+}
+button {
+  font:
+    900 17px Nunito,
+    sans-serif;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: 3px solid var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(1.15);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #d6245f;
+  outline-offset: 2px;
+}
+#fire {
+  background: #d6245f;
+  border-color: #d6245f;
+  color: #fff;
+  font-size: 20px;
+  padding: 0 26px;
+}
+.ov button {
+  background: var(--yel);
+  color: #2a1d05;
+  border-color: var(--yel);
+  margin: 4px;
+}
+.ov button.alt {
+  background: transparent;
+  color: var(--chalk);
+  border-color: var(--chalk);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.chips button {
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--card);
+  color: var(--ink);
+  border-width: 2px;
+  font:
+    700 16px ui-monospace,
+    Consolas,
+    monospace;
+}
+.msg {
+  min-height: 1.6em;
+  margin: 10px 0 0;
+  font-weight: 700;
+}
+.msg.err {
+  color: #b3123f;
+}
+:root[data-theme="dark"] .msg.err {
+  color: #ff8fb2;
+}
+.side {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.note {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.note h2 {
+  font:
+    400 26px/1.05 "Gochi Hand",
+    cursive;
+  margin: 0 0 6px;
+}
+.note p,
+.note ul {
+  margin: 0;
+}
+.note ul {
+  padding-left: 1.1em;
+}
+.note li {
+  margin: 4px 0;
+}
+.note b,
+.note code {
+  font-family: ui-monospace, Consolas, monospace;
+  background: rgba(214, 36, 95, 0.12);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.tog {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 700;
+  min-height: 44px;
+  cursor: pointer;
+}
+.tog input {
+  width: 22px;
+  height: 22px;
+  accent-color: #d6245f;
+}
+.ghost {
+  background: transparent;
+  color: var(--ink);
+}
+.small {
+  font-size: 14px;
+  color: var(--soft);
+}
+.hb {
+  margin-top: 12px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.hint:empty {
+  display: none;
+}
+.hint {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-left: 4px solid #d6245f;
+  background: rgba(214, 36, 95, 0.08);
+  border-radius: 0 8px 8px 0;
+}
+.book {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.book button {
+  display: grid;
+  grid-template-columns: 8.6em minmax(0, 1fr);
+  gap: 10px;
+  text-align: left;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--line);
+  font:
+    400 14px/1.3 Nunito,
+    sans-serif;
+}
+.book code {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: none;
+  padding: 0;
+}
+@media (max-width: 600px) {
+  .ctl {
+    flex-wrap: wrap;
+  }
+  .ctl input {
+    flex-basis: calc(100% - 60px);
+  }
+  #fire {
+    width: 100%;
+  }
+}
+
+.mission {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 6px 2px;
+  font-weight: 800;
+  font-size: 14px;
+}
+#best {
+  margin-left: auto;
+}
+.ov {
+  overflow: auto;
+  place-items: safe center;
+}
+@media (max-width: 600px) {
+  .ov {
+    padding: 5px;
+  }
+  .ov div {
+    padding: 8px;
+    font-size: 14px;
+  }
+  .ov h2 {
+    font-size: 23px;
+  }
+  .ov p {
+    margin: 4px;
+  }
+  .ov button {
+    padding: 5px 9px;
+  }
+}

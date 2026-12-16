@@ -1,0 +1,85 @@
+export const X0 = -2;
+export const X1 = 30;
+export const Y0 = -12;
+export const Y1 = 12;
+
+// Sample in x, independent of arc length. Refine steep intervals up to 8 times.
+export function trace(f, xa, xb, y0, lim = Y1 + 1) {
+  const pts = [[xa, y0]],
+    steps = Math.ceil(Math.abs(xb - xa) / 0.02);
+  for (let k = 0; k <= steps; k++) {
+    const x = k === steps ? xb : xa + Math.sign(xb - xa) * k * 0.02,
+      y = f(x);
+    if (!Number.isFinite(y)) break;
+    const [px, py] = pts.at(-1);
+    const count = k
+      ? Math.min(8, Math.max(1, Math.ceil(Math.abs(y - py) / 0.25)))
+      : 1;
+    for (let i = 1; i <= count; i++) {
+      const u = i === count ? x : px + ((x - px) * i) / count,
+        v = i === count ? y : f(u);
+      if (!Number.isFinite(v)) return pts;
+      pts.push([u, Math.max(-lim, Math.min(lim, v))]);
+      if (Math.abs(v) > lim) return pts;
+    }
+  }
+  return pts;
+}
+// Check intermediate positions without adding animation frames.
+export function resolve(S, pts, mine, lim = Y1 + 0.3) {
+  const ev = { kills: [], stop: pts.length - 1, crater: null, hitMe: false },
+    seen = new Set();
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = pts[i - 1],
+      [c, d] = pts[i];
+    const steps = Math.max(1, Math.ceil(Math.abs(d - b) / 0.06));
+    for (let jStep = 1; jStep <= steps; jStep++) {
+      const x = a + ((c - a) * jStep) / steps,
+        y = b + ((d - b) * jStep) / steps;
+      if (x < X0 - 0.5 || x > X1 + 0.5 || y < -lim || y > lim) {
+        pts[i] = [x, y];
+        ev.stop = i;
+        return ev;
+      }
+      if (solid(S, x, y)) {
+        pts[i] = [x, y];
+        ev.stop = i;
+        ev.crater = { x, y, r: 1.3 };
+        return ev;
+      }
+      if (mine) {
+        let bossHit = false;
+        S.enemies.forEach((e, j) => {
+          if (
+            e.alive &&
+            !seen.has(j) &&
+            Math.hypot(x - e.x, y - e.y) < e.r + 0.05
+          ) {
+            seen.add(j);
+            ev.kills.push({ i, j, x: e.x, y: e.y, boss: e.boss });
+            if (e.boss) bossHit = true;
+          }
+        });
+        if (bossHit) {
+          pts[i] = [x, y];
+          ev.stop = i;
+          return ev;
+        }
+      } else if (Math.hypot(x, y) < 0.9) {
+        ev.hitMe = true;
+        pts[i] = [x, y];
+        ev.stop = i;
+        return ev;
+      }
+    }
+  }
+  return ev;
+}
+export function solid(S, x, y) {
+  for (const r of S.rocks)
+    if ((x - r.x) ** 2 + (y - r.y) ** 2 < r.r * r.r)
+      return !S.craters.some(
+        (c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r,
+      );
+  return false;
+}
