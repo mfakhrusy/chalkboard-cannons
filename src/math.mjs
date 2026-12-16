@@ -212,3 +212,20 @@ export function compile(src) {
     );
   return f;
 }
+
+// Keep level geometry and collision tolerances in board units.
+export function graphScale(wide) {
+  const unit = wide ? 4 : 1,
+    origin = wide ? -60 : 0;
+  const x = (u) => origin + unit * u,
+    y = (v) => unit * v;
+  return {
+    x,
+    y,
+    unit,
+    compile(src) {
+      const fn = compile(src);
+      return (u) => fn(x(u)) / unit;
+    },
+  };
+}

@@ -44,3 +44,17 @@ test("seeded stages and bosses", () => {
 test("stars reward efficiency and full hearts", () => {
   assert.deepEqual([stars(1, 1, 3), stars(1, 1, 2), stars(4, 1, 3)], [3, 2, 1]);
 });
+import { graphScale } from "./src/math.mjs";
+test("Wide scale shows the entire shifted sech peak and hits at its apex", () => {
+  const g = graphScale(true),
+    f = g.compile("sech(x+40)30");
+  assert.deepEqual([g.x(0), g.x(30), g.y(12)], [-60, 60, 48]);
+  const pts = trace(f, 0, 30.5, 0, 13, g.unit);
+  assert.equal(pts.at(-1)[0], 30.5);
+  const [x, y] = pts.reduce((a, b) => (a[1] > b[1] ? a : b));
+  assert.deepEqual([g.x(x), g.y(y)], [-40, 30]);
+  const s = board();
+  s.enemies[0] = { x: 5, y: 7.5, r: 0.85, alive: true };
+  assert.equal(resolve(s, pts, true).kills.length, 1);
+  assert.equal(graphScale(false).compile("2x")(4), 8);
+});

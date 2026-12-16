@@ -2,7 +2,7 @@
 
 Open **index.html** in a modern browser. The game runs without a server. Google Fonts are optional.
 
-Enter the right side of an equation, then press Enter or Fire. Try 0 for a flat line, 0.5x for a slope or 6sech((x-10)/2) for a bell. Clear every glitch to advance. Every fifth level is a boss fight.
+Enter the right side of an equation, then press Enter or Fire. Wide starts at (−60, 0) and runs to x = 60 with y from −48 to 48. Try 0 for a flat line, 0.5(x+60) for a slope or sech(x+40)30 for a bell at (−40, 30). Switch to Classic to start at (0, 0) with the original lessons. The scale is saved in this browser. Clear every glitch to advance. Every fifth level is a boss fight.
 
 ## Ratings
 
@@ -27,4 +27,4 @@ Edit src, rebuild and reload. Commit the generated index.html alongside source c
 
 ## Smoke test
 
-On level 2, preview sin(90x) and check the wave reaches the right edge. Fire it to clear both targets. Replay, verify shots reset, and advance with 0. Refresh to check the saved level. Later practice levels intentionally shorten the aiming guide while shots retain full range.
+On level 2 in Classic, preview sin(90x) and check the wave reaches the right edge. Fire it to clear both targets. Replay, verify shots reset, and advance with 0. Refresh to check the saved level. Later practice levels intentionally shorten the aiming guide while shots retain full range.

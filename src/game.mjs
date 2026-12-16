@@ -1,9 +1,18 @@
-import { compile } from "./math.mjs";
+import { graphScale } from "./math.mjs";
 import { HAND, levelData } from "./levels.mjs";
 import { X0, X1, Y0, Y1, trace, solid, resolve } from "./physics.mjs";
 import { audio, SFX } from "./audio.mjs";
 import { record, stars } from "./ratings.mjs";
 const $ = (id) => document.getElementById(id);
+
+let wide = true;
+try {
+  wide = localStorage.getItem("chalkCannons.scale") !== "classic";
+} catch {}
+let graph = graphScale(wide);
+$("scale").value = wide ? "wide" : "classic";
+const wideTip =
+  "Start at (−60, 0). Each grid square is 4 units. Use 0 for a flat shot. Try <b>30sech(x+40)</b> for a peak at (−40, 30).";
 const cv = $("cv"),
   ctx = cv.getContext("2d"),
   terr = document.createElement("canvas"),
@@ -121,10 +130,10 @@ function build(L) {
   S.hint = 0;
   $("hintOut").textContent = "";
   $("tip").innerHTML =
-    d.tip +
+    (wide ? wideTip : d.tip) +
     (kk > 0
       ? '<br><br><span class="small">Aiming line: ' +
-        (S.pvLen >= 32 ? "full" : "first " + S.pvLen + " steps") +
+        (S.pvLen >= 32 ? "full" : "first " + graph.y(S.pvLen) + " units") +
         ".</span>"
       : "");
   drawTerrain();
@@ -175,23 +184,23 @@ function fire() {
   if (S.busy || !$("ov").hidden) return;
   let f;
   try {
-    f = compile($("fx").value);
+    f = graph.compile($("fx").value);
   } catch (err) {
     say(err.message, true);
     return;
   }
   if (!isFinite(f(0))) {
     say(
-      "That function has no value at x = 0, so the shot can’t leave the cannon. Try another.",
+      "That function has no value at the starting point, so the shot can’t leave the cannon. Try another.",
       true,
     );
     return;
   }
-  let pts = trace(f, 0, X1 + 0.5, 0),
+  let pts = trace(f, 0, X1 + 0.5, 0, Y1 + 1, graph.unit),
     ev = resolve(S, pts, true),
     zoom = false;
   /* would the shot hit more if it could fly above/below the board? then let it, and zoom out to follow */
-  const ptsX = trace(f, 0, X1 + 0.5, 0, YMAX + 1),
+  const ptsX = trace(f, 0, X1 + 0.5, 0, YMAX + 1, graph.unit),
     evX = resolve(S, ptsX, true, YMAX);
   if (evX.kills.length > ev.kills.length) {
     pts = ptsX;
@@ -228,9 +237,9 @@ function fire() {
               " of " +
               B.max +
               " hearts left, and it jumped to (" +
-              B.x +
+              graph.x(B.x) +
               ", " +
-              B.y +
+              graph.y(B.y) +
               ")!"
           : "You beat the boss! +650",
       );
@@ -252,7 +261,11 @@ function fire() {
       const [x, y] = A.pts[A.pts.length - 1];
       say(
         (ev.crater
-          ? "Blocked by a rock at (" + r1(x) + ", " + r1(y) + "). "
+          ? "Blocked by a rock at (" +
+            r1(graph.x(x)) +
+            ", " +
+            r1(graph.y(y)) +
+            "). "
           : "Missed! ") + coach(f),
       );
     }
@@ -262,13 +275,13 @@ function fire() {
       say(
         $("msg").textContent +
           "  Check: when x = " +
-          dx +
+          graph.x(dx) +
           ", your y = " +
-          r2(f(dx)) +
+          r2(graph.y(f(dx))) +
           ", and the " +
           (e.boss ? "boss" : "glitch") +
           " was at y = " +
-          e.y +
+          graph.y(e.y) +
           ".",
       );
     }
@@ -355,6 +368,18 @@ function coach(f) {
       }
     }
   if (!best) return "Try a different curve.";
+  if (wide) {
+    const [e, y] = best;
+    return (
+      "At x = " +
+      graph.x(e.x) +
+      ", your curve gives " +
+      r2(graph.y(y)) +
+      ". Aim for y = " +
+      graph.y(e.y) +
+      "."
+    );
+  }
   const [e, y] = best,
     d = r2(Math.abs(e.y - y));
   if (d < 0.9)
@@ -388,6 +413,21 @@ function hint() {
   const al = S.enemies.filter((e) => e.alive).sort((a, b) => a.x - b.x);
   if (!al.length) return;
   S.hint++;
+  if (wide) {
+    const e = al[0],
+      x = graph.x(e.x),
+      y = graph.y(e.y);
+    $("hintOut").textContent =
+      "Target (" +
+      x +
+      ", " +
+      y +
+      "). " +
+      (clearPath((u) => (u * e.y) / e.x, e.x)
+        ? "Try " + (y ? y + "(x+60)/" + (x + 60) : "0") + "."
+        : "A rock blocks the straight path. Try a curve or chip away the rock.");
+    return;
+  }
   let out = "";
   for (const e of al) {
     const m = e.y / e.x,
@@ -517,16 +557,53 @@ const BOOK = [
   ],
   ["3sign(x-12)", "A sudden cliff at x = 12: from -3 up to 3."],
 ];
-$("book").innerHTML = BOOK.map(
-  ([f, t]) =>
-    '<button type="button" data-f="' +
-    f +
-    '"><code>y = ' +
-    f +
-    "</code><span>" +
-    t +
-    "</span></button>",
-).join("");
+
+function renderBook() {
+  const examples = wide
+    ? [
+        ["sech(x+40)30", "A narrow bell at (−40, 30)."],
+        ["30sech((x+40)/5)", "A wider bell with the same peak."],
+        ["0", "A flat line along the horizontal axis."],
+        [
+          "0.5(x+60)",
+          "Start at the cannon and rise one unit for every two across.",
+        ],
+        ["12sin((x+60)/6)", "A wave that starts at the cannon."],
+        ["-0.01(x+60)(x-60)", "An arch peaking at (0, 36)."],
+        ...BOOK.map(([f, t]) => [
+          "4*(" + f.replace(/x(?!p)/g, "((x+60)/4)") + ")",
+          "Classic shape scaled to Wide: " + f,
+        ]),
+      ]
+    : BOOK;
+  $("book").innerHTML = examples
+    .map(
+      ([f, t]) =>
+        '<button type="button" data-f="' +
+        f +
+        '"><code>y = ' +
+        f +
+        "</code><span>" +
+        t +
+        "</span></button>",
+    )
+    .join("");
+}
+renderBook();
+$("scale").addEventListener("change", () => {
+  wide = $("scale").value === "wide";
+  graph = graphScale(wide);
+  try {
+    localStorage.setItem("chalkCannons.scale", $("scale").value);
+  } catch {}
+  S.trails = [];
+  S.hint = 0;
+  $("hintOut").textContent = "";
+  $("tip").innerHTML = wide ? wideTip : levelData(S.level).d.tip;
+  renderBook();
+  updatePreview();
+  say("");
+});
 $("book").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -538,6 +615,7 @@ $("book").addEventListener("click", (e) => {
 });
 $("hintB").addEventListener("click", hint);
 function lock(b) {
+  $("scale").disabled = b;
   $("fire").disabled = b;
   if (!b) $("fx").focus({ preventScroll: true });
 }
@@ -722,20 +800,22 @@ function grid() {
   ctx.beginPath();
   ctx.moveTo(0, sy(0));
   ctx.lineTo(W, sy(0));
-  ctx.moveTo(sx(0), 0);
-  ctx.lineTo(sx(0), H);
+  const axis = wide ? 15 : 0;
+  ctx.moveTo(sx(axis), 0);
+  ctx.lineTo(sx(axis), H);
   ctx.stroke();
   const fs = Math.max(11, Math.min(16, (W / 32) * 0.55));
   ctx.font = fs + "px 'Gochi Hand',cursive";
   ctx.fillStyle = "rgba(238,240,234,.55)";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const step = (W < 520 ? 5 : 4) * (z < 1.5 ? 1 : z < 2.4 ? 2 : 3);
-  for (let x = step; x <= X1; x += step) ctx.fillText(x, sx(x), sy(0) + 4);
+  const step = (wide || W < 520 ? 5 : 4) * (z < 1.5 ? 1 : z < 2.4 ? 2 : 3);
+  for (let x = step; x <= X1; x += step)
+    ctx.fillText(graph.x(x), sx(x), sy(0) + 4);
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   for (let y = Math.ceil((V.y0 + 0.5) / step) * step; y < V.y1 - 0.5; y += step)
-    if (y) ctx.fillText(y, sx(0) - 5, sy(y));
+    if (y) ctx.fillText(graph.y(y), sx(axis) - 5, sy(y));
 }
 function line(pts, n, col, w, a, dash) {
   if (n < 2) return;
@@ -1006,7 +1086,7 @@ function frame(t) {
       glitch(e, t);
       if (S.labels || e.boss)
         label(
-          "(" + e.x + ", " + e.y + ")",
+          "(" + graph.x(e.x) + ", " + graph.y(e.y) + ")",
           sx(e.x),
           sy(e.y) - U() * (e.boss ? 2.6 : 1.05),
           PINK,
@@ -1066,7 +1146,11 @@ function frame(t) {
     ctx.stroke();
     ctx.setLineDash([]);
     label(
-      "(" + Math.round(x * 2) / 2 + ", " + Math.round(y * 2) / 2 + ")",
+      "(" +
+        Math.round(graph.x(x) * 2) / 2 +
+        ", " +
+        Math.round(graph.y(y) * 2) / 2 +
+        ")",
       sx(x),
       sy(y) - 10,
       CHALK,
@@ -1079,9 +1163,9 @@ function updatePreview() {
   const v = $("fx").value.trim();
   if (!v) return;
   try {
-    const f = compile(v);
+    const f = graph.compile(v);
     if (!isFinite(f(0))) return;
-    S.pf = trace(f, 0, Math.min(X1 + 0.5, S.pvLen), 0);
+    S.pf = trace(f, 0, Math.min(X1 + 0.5, S.pvLen), 0, Y1 + 1, graph.unit);
     const y0 = f(0),
       y1 = f(0.3);
     if (isFinite(y1) && Math.abs(y0) < 0.05)

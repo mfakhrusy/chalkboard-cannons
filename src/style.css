@@ -373,3 +373,12 @@ input:focus-visible {
     padding: 5px 9px;
   }
 }
+
+#scale {
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+}

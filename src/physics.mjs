@@ -4,11 +4,12 @@ export const Y0 = -12;
 export const Y1 = 12;
 
 // Sample in x, independent of arc length. Refine steep intervals up to 8 times.
-export function trace(f, xa, xb, y0, lim = Y1 + 1) {
+export function trace(f, xa, xb, y0, lim = Y1 + 1, unit = 1) {
+  const step = 0.02 / unit;
   const pts = [[xa, y0]],
-    steps = Math.ceil(Math.abs(xb - xa) / 0.02);
+    steps = Math.ceil(Math.abs(xb - xa) / step);
   for (let k = 0; k <= steps; k++) {
-    const x = k === steps ? xb : xa + Math.sign(xb - xa) * k * 0.02,
+    const x = k === steps ? xb : xa + Math.sign(xb - xa) * k * step,
       y = f(x);
     if (!Number.isFinite(y)) break;
     const [px, py] = pts.at(-1);
