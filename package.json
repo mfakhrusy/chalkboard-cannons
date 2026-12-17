@@ -1,0 +1,13 @@
+{
+  "name": "chalkboard-cannons",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test game.test.mjs",
+    "build": "node build.mjs",
+    "check": "npm test && npm run build",
+    "deploy": "sh deploy.sh"
+  }
+}

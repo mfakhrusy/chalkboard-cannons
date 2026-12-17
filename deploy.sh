@@ -8,6 +8,8 @@ case "$*" in
   *) echo "Usage: $0 [--dry-run]" >&2; exit 2 ;;
 esac
 
+npm run check
+
 # Only publish the self-contained game, never the repository or local files.
 assets=$(mktemp -d)
 trap 'rm -rf "$assets"' EXIT
