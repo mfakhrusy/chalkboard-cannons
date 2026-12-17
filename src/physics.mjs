@@ -28,21 +28,24 @@ export function trace(f, xa, xb, y0, lim = Y1 + 1, unit = 1) {
 export function resolve(S, pts, mine, lim = Y1 + 0.3) {
   const ev = { kills: [], stop: pts.length - 1, crater: null, hitMe: false },
     seen = new Set();
-  for (let i = 1; i < pts.length; i++) {
-    const [a, b] = pts[i - 1],
+  for (let i = 0; i < pts.length; i++) {
+    // Test branch starts as points. Never sweep a projectile across a gap.
+    const [a, b] = i === 0 || pts[i][2] ? pts[i] : pts[i - 1],
       [c, d] = pts[i];
     const steps = Math.max(1, Math.ceil(Math.abs(d - b) / 0.06));
     for (let jStep = 1; jStep <= steps; jStep++) {
       const x = a + ((c - a) * jStep) / steps,
         y = b + ((d - b) * jStep) / steps;
       if (x < X0 - 0.5 || x > X1 + 0.5 || y < -lim || y > lim) {
-        pts[i] = [x, y];
+        pts[i][0] = x;
+        pts[i][1] = y;
         ev.stop = i;
         return ev;
       }
       const obstacle = obstacleAt(S, x, y);
       if (obstacle) {
-        pts[i] = [x, y];
+        pts[i][0] = x;
+        pts[i][1] = y;
         ev.stop = i;
         // Nothing is awarded until the complete path has passed validation.
         ev.kills.length = 0;
@@ -55,18 +58,20 @@ export function resolve(S, pts, mine, lim = Y1 + 0.3) {
         S.enemies.forEach((e, j) => {
           if (e.alive && !seen.has(j) && Math.hypot(x - e.x, y - e.y) < e.r + 0.05) {
             seen.add(j);
-            ev.kills.push({ i, j, x: e.x, y: e.y, boss: e.boss });
+            ev.kills.push({ i, j, x: e.x, y: e.y, hitX: x, hitY: y, boss: e.boss });
             if (e.boss) bossHit = true;
           }
         });
         if (bossHit) {
-          pts[i] = [x, y];
+          pts[i][0] = x;
+          pts[i][1] = y;
           ev.stop = i;
           return ev;
         }
       } else if (Math.hypot(x, y) < 0.9) {
         ev.hitMe = true;
-        pts[i] = [x, y];
+        pts[i][0] = x;
+        pts[i][1] = y;
         ev.stop = i;
         return ev;
       }
@@ -94,11 +99,81 @@ export function impact(S, ev) {
   if (o.w) o.hp = Math.max(0, o.hp - 1);
   else S.craters.push(ev.crater);
 }
-export function playerShot(S, f, unit, maxY, end = X1 + 0.5) {
-  const start = f(0);
-  if (!Number.isFinite(start) || Math.abs(start) > maxY)
-    throw new RangeError("The cannon cannot reach that starting height.");
-  const pts = trace(f, 0, end, start, maxY + 1, unit);
+// Player equations may enter the board late, leave it and return.
+// A third coordinate of true starts a new stroke for both drawing and collision.
+export function curvePoints(f, unit, maxY, end = X1) {
+  const pts = [];
+  const visible = (y) => Number.isFinite(y) && Math.abs(y) <= maxY;
+  let gap = true,
+    budget = 200000;
+  function sample(x) {
+    if (--budget < 0) throw new RangeError("Too many sharp turns. Try a lower frequency.");
+    return f(x);
+  }
+  function add(x, y) {
+    if (!visible(y)) {
+      gap = true;
+      return;
+    }
+    pts.push(gap && pts.length ? [x, y, true] : [x, y]);
+    gap = false;
+  }
+  function interval(a, b, ya, yb, depth) {
+    const left = visible(ya),
+      right = visible(yb);
+
+    const steep = left && right && Math.abs(ya - yb) > 0.1;
+    // Check the interior even for matching endpoints: narrow islands, holes
+    // and waves can fall entirely between two ordinary grid samples.
+    if (depth === 0 || left !== right || steep || (!left && !right && ya * yb < 0)) {
+      let mid = (a + b) / 2,
+        ym = sample(mid);
+      if (depth === 0 && left && right && visible(ym) && Math.abs(ym - (ya + yb) / 2) < 0.04) {
+        // An off-center probe avoids synchronizing with periodic functions.
+        const ratio = 0.38196601125;
+        const u = a + (b - a) * ratio,
+          v = sample(u);
+        if (!visible(v) || Math.abs(v - (ya + (yb - ya) * ratio)) >= 0.04) {
+          mid = u;
+          ym = v;
+        }
+      }
+      const straight =
+        left &&
+        right &&
+        visible(ym) &&
+        Math.abs(ym - (ya + ((yb - ya) * (mid - a)) / (b - a))) < 0.04;
+      const outside =
+        !left && !right && !visible(ym) && !(ya * yb < 0 || ya * ym < 0 || ym * yb < 0);
+      if (!straight && !outside) {
+        if (depth < 14) {
+          interval(a, mid, ya, ym, depth + 1);
+          interval(mid, b, ym, yb, depth + 1);
+          return;
+        }
+        // A jump that persists down to the sampling limit is a gap.
+        gap = true;
+      }
+    }
+    add(b, yb);
+  }
+  const density = 50 * unit;
+  let a = 0,
+    ya = sample(0);
+  add(0, ya);
+  for (let i = 1; a < end; i++) {
+    const b = Math.min(end, i / density),
+      yb = sample(b);
+    interval(a, b, ya, yb, 0);
+    a = b;
+    ya = yb;
+  }
+  if (!pts.length)
+    throw new RangeError("No points on the board. Try shifting or scaling your equation.");
+  return pts;
+}
+export function playerShot(S, f, unit, maxY) {
+  const pts = curvePoints(f, unit, maxY);
   const ev = resolve(S, pts, true, maxY);
   return { pts, ev };
 }

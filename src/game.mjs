@@ -1,3 +1,4 @@
+import { examplesFor } from "./examples.mjs";
 import { graphScale } from "./math.mjs";
 import { HAND, levelData, terrain } from "./levels.mjs";
 import { X0, X1, Y0, Y1, trace, solid, resolve, impact, playerShot } from "./physics.mjs";
@@ -12,7 +13,7 @@ try {
 let graph = graphScale(wide);
 $("scale").value = wide ? "wide" : "classic";
 const wideTip =
-  "Your cannon follows the curve at x = −60. Each grid square is 4 units. Use 0 for a flat shot. Try <b>30sech(x+40)</b> for a peak at (−40, 30).";
+  "Your cannon starts at the first visible point. At normal zoom each square is 4 units. Use 0 for a flat shot. Try <b>30sech(x+40)</b> for a peak at (−40, 30).";
 const cv = $("cv"),
   ctx = cv.getContext("2d"),
   terr = document.createElement("canvas"),
@@ -29,7 +30,7 @@ let W = 1,
 const V = { x0: X0, x1: X1, y0: Y0, y1: Y1 },
   VT = { ...V },
   YMAX = 35,
-  ZMAX = 3;
+  ZMAX = 3.1;
 const sx = (x) => ((x - V.x0) / (V.x1 - V.x0)) * W,
   sy = (y) => ((V.y1 - y) / (V.y1 - V.y0)) * H,
   U = () => W / (V.x1 - V.x0);
@@ -44,14 +45,15 @@ function camFit(lo, hi) {
     c = (lo + hi) / 2,
     h = ((Y1 - Y0) * z) / 2;
   Object.assign(VT, {
-    x0: X0 * z,
-    x1: X0 * z + (X1 - X0) * z,
+    x0: X0 - ((X1 - X0) * (z - 1)) / 2,
+    x1: X1 + ((X1 - X0) * (z - 1)) / 2,
     y0: c - h,
     y1: c + h,
   });
 }
 
 const S = {
+  launchX: 0,
   launchY: 0,
   level: 1,
   score: 0,
@@ -174,40 +176,21 @@ function play(pts, col, ev, done) {
       col === YEL
         ? $("fx")
             .value.trim()
-            .replace(/^y\s*=\s*/i, "")
+            .replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "")
         : "",
   };
 }
 function fire() {
   if (S.busy || !$("ov").hidden) return;
-  let f;
+  let f, shot;
   try {
     f = graph.compile($("fx").value);
+    shot = playerShot(S, f, graph.unit, YMAX);
   } catch (err) {
     say(err.message, true);
     return;
   }
-  if (!isFinite(f(0))) {
-    say(
-      "That function has no value at the starting point, so the shot can’t leave the cannon. Try another.",
-      true,
-    );
-    return;
-  }
-  if (Math.abs(f(0)) > YMAX) {
-    say(
-      "At x = " +
-        graph.x(0) +
-        ", use a starting y from " +
-        graph.y(-YMAX) +
-        " to " +
-        graph.y(YMAX) +
-        ".",
-      true,
-    );
-    return;
-  }
-  const { pts, ev } = playerShot(S, f, graph.unit, YMAX);
+  const { pts, ev } = shot;
   positionCannon(pts, ev.stop);
   S.playerShots++;
   hud();
@@ -259,20 +242,23 @@ function fire() {
       } else say("Missed! " + coach(f));
     }
     if (k) {
-      const e = ev.kills[0],
-        dx = e.x;
-      say(
-        $("msg").textContent +
-          "  Check: when x = " +
-          graph.x(dx) +
-          ", your y = " +
-          r2(graph.y(f(dx))) +
-          ", and the " +
-          (e.boss ? "boss" : "glitch") +
-          " was at y = " +
-          graph.y(e.y) +
-          ".",
-      );
+      const e = ev.kills[0];
+      const atCenter = graph.y(f(e.x));
+      const check =
+        Number.isFinite(atCenter) && Math.abs(atCenter - graph.y(e.y)) <= graph.unit
+          ? "At x = " +
+            r2(graph.x(e.x)) +
+            ", your y = " +
+            r2(atCenter) +
+            ". The target was at y = " +
+            r2(graph.y(e.y)) +
+            "."
+          : "Your curve touched the target near (" +
+            r2(graph.x(e.hitX)) +
+            ", " +
+            r2(graph.y(e.hitY)) +
+            ").";
+      say($("msg").textContent + "  " + check);
     }
     hud();
     if (S.enemies.every((e) => !e.alive)) {
@@ -281,7 +267,7 @@ function fire() {
     }
     if (S.skill > 0) {
       // Enemy shots target the home position between player turns.
-      S.launchY = S.ang = 0;
+      S.launchX = S.launchY = S.ang = 0;
       camHome();
       setTimeout(enemyTurn, 700);
     } else {
@@ -499,56 +485,8 @@ function hint() {
   $("hintOut").textContent =
     out || "Try a different curve. Aim around locks or break through an unlocked obstacle.";
 }
-const BOOK = [
-  ["x", "A straight line. Up 1 for every 1 across."],
-  ["0.5x", "The number in front is the slope: how steep."],
-  ["-x", "A minus sign flips it downhill."],
-  ["3", "Just a number makes a flat line. The shot jumps up to 3 first."],
-  ["x^2/10", "A U shape (parabola). Gets steeper and steeper."],
-  ["-0.1x(x-14)", "An arch that lands back on 0 at x = 14."],
-  ["x^3/400", "A cubic: flat at first, then shoots up fast."],
-  ["3sin(x)", "Waves. The 3 sets how tall they are."],
-  ["3cos(x)", "The same wave, but it starts at the top (y = 3), so the shot jumps up first."],
-  ["sin(x/4)*6", "Dividing x stretches the wave: longer, slower waves."],
-  ["tan(x/8)", "Tangent: rises slowly, then rockets up to a cliff near x = 12.6."],
-  ["-tan(x/8)", "The same tangent flipped: a steep dive."],
-  ["abs(x-8)", "A V shape with its corner at x = 8."],
-  ["sqrt(x)", "Climbs fast at first, then slows down."],
-  ["cbrt(x)*2", "Cube root: like sqrt, but gentler."],
-  ["4log(x+1)", "Logarithm: climbs, but slower and slower."],
-  ["exp(x/6)-1", "Exponential: grows faster and faster, like doubling."],
-  ["4atan(x-10)", "An S-step: flat, a smooth jump at x = 10, flat again."],
-  ["5tanh(x-10)+5", "Hyperbolic tangent: a sharper S-step that rises from 0 to 10 around x = 10."],
-  ["5tanh(x/4)", "tanh climbs, then levels off at 5 and never goes higher."],
-  [
-    "6sech((x-10)/2)",
-    "Hyperbolic secant makes a bell. It peaks at (10, 6) and approaches zero on both sides.",
-  ],
-  ["cosh(x/4)-1", "cosh: a U shape like a hanging chain."],
-  ["2floor(x/5)", "Stairs: jumps up 2 every 5 steps."],
-  [
-    "(x/4)!",
-    "Factorial: 4! = 1×2×3×4 = 24. Grows super fast! Between whole numbers it’s a smooth curve.",
-  ],
-  ["floor(x/4)!", "Factorial stairs: 1, 1, 2, 6… each step much taller than the last."],
-  ["3sign(x-12)", "A sudden cliff at x = 12: from -3 up to 3."],
-];
-
 function renderBook() {
-  const examples = wide
-    ? [
-        ["sech(x+40)30", "A narrow bell at (−40, 30)."],
-        ["30sech((x+40)/5)", "A wider bell with the same peak."],
-        ["0", "A flat line along the horizontal axis."],
-        ["0.5(x+60)", "Start at the cannon and rise one unit for every two across."],
-        ["12sin((x+60)/6)", "A wave that starts at the cannon."],
-        ["-0.01(x+60)(x-60)", "An arch peaking at (0, 36)."],
-        ...BOOK.map(([f]) => [
-          "4*(" + f.replace(/x(?!p)/g, "((x+60)/4)") + ")",
-          "Classic shape scaled to Wide: " + f,
-        ]),
-      ]
-    : BOOK;
+  const examples = examplesFor(wide);
   $("book").innerHTML = examples
     .map(
       ([f, t]) =>
@@ -589,7 +527,11 @@ $("book").addEventListener("click", (e) => {
 $("hintB").addEventListener("click", hint);
 function lock(b) {
   $("scale").disabled = b;
+  $("fx").readOnly = b;
+  $("chips").inert = b;
+  $("book").inert = b;
   $("fire").disabled = b;
+  $("hintB").disabled = b;
   if (!b) $("fx").focus({ preventScroll: true });
 }
 function poof(x, y, col, n) {
@@ -804,6 +746,7 @@ function grid() {
     const e = sx(X1 + 0.5);
     ctx.fillStyle = "rgba(0,0,0,.28)";
     ctx.fillRect(e, 0, W - e, H);
+    ctx.fillRect(0, 0, sx(X0), H);
     ctx.strokeStyle = "rgba(255,216,77,.3)";
     ctx.setLineDash([6, 6]);
     ctx.strokeRect(sx(X0), sy(Y1), sx(X1) - sx(X0), sy(Y0) - sy(Y1));
@@ -824,14 +767,14 @@ function grid() {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const step = (wide || W < 520 ? 5 : 4) * (z < 1.5 ? 1 : z < 2.4 ? 2 : 3);
-  for (let x = step; x <= X1; x += step) ctx.fillText(graph.x(x), sx(x), sy(0) + 4);
+  for (let x = 0; x <= X1; x += step) ctx.fillText(graph.x(x), sx(x), sy(0) + 4);
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   for (let y = Math.ceil((V.y0 + 0.5) / step) * step; y < V.y1 - 0.5; y += step)
     if (y) ctx.fillText(graph.y(y), sx(axis) - 5, sy(y));
 }
 function line(pts, n, col, w, a, dash) {
-  if (n < 2) return;
+  if (!n) return;
   ctx.save();
   ctx.globalAlpha = a;
   ctx.strokeStyle = col;
@@ -840,8 +783,14 @@ function line(pts, n, col, w, a, dash) {
   if (dash) ctx.setLineDash(dash);
   ctx.beginPath();
   ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
-  for (let i = 1; i < n; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
-  ctx.lineTo(sx(pts[n - 1][0]), sy(pts[n - 1][1]));
+  if (n === 1 || pts[1][2]) ctx.lineTo(sx(pts[0][0]), sy(pts[0][1]));
+  for (let i = 1; i < n; i++) {
+    const [x, y, newStroke] = pts[i];
+    if (newStroke) {
+      ctx.moveTo(sx(x), sy(y));
+      if (i + 1 === n || pts[i + 1][2]) ctx.lineTo(sx(x), sy(y));
+    } else ctx.lineTo(sx(x), sy(y));
+  }
   ctx.stroke();
   ctx.restore();
 }
@@ -917,7 +866,7 @@ function glitch(e, t) {
 function cannon() {
   const r = 0.9 * U();
   ctx.save();
-  ctx.translate(sx(0), sy(S.launchY));
+  ctx.translate(sx(S.launchX), sy(S.launchY));
   ctx.save();
   ctx.rotate(-S.ang);
   ctx.fillStyle = YEL;
@@ -1052,7 +1001,7 @@ function frame(t) {
       const ev = A.ev;
       if (ev.block) {
         impact(S, ev);
-        updatePreview();
+        if (A.col === YEL) updatePreview();
         drawTerrain();
         poof(ev.block.x, ev.block.y, "#b9c4cc", 14);
         SFX.rock();
@@ -1095,11 +1044,11 @@ function frame(t) {
       (A && A.col === YEL && A.src) ||
       $("fx")
         .value.trim()
-        .replace(/^y\s*=\s*/i, "");
-    if (v)
+        .replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "");
+    if (v && S.pf && (!S.busy || A?.col === YEL))
       bubble(
         "y = " + (v.length > 34 ? v.slice(0, 33) + "…" : v),
-        sx(0),
+        sx(S.launchX),
         sy(S.launchY) - U() * 1.25,
       );
   }
@@ -1139,7 +1088,7 @@ function frame(t) {
     ctx.moveTo(sx(x), sy(y));
     ctx.lineTo(sx(x), sy(0));
     ctx.moveTo(sx(x), sy(y));
-    ctx.lineTo(sx(0), sy(y));
+    ctx.lineTo(sx(wide ? 15 : 0), sy(y));
     ctx.stroke();
     ctx.setLineDash([]);
     label(
@@ -1151,9 +1100,9 @@ function frame(t) {
   }
 }
 function positionCannon(pts, stop) {
-  S.launchY = pts[0][1];
-  const next = pts.find(([x]) => x > 0);
-  S.ang = next ? Math.atan2(next[1] - S.launchY, next[0]) : 0;
+  [S.launchX, S.launchY] = pts[0];
+  const next = pts[1];
+  S.ang = next && !next[2] ? Math.atan2(next[1] - S.launchY, next[0] - S.launchX) : 0;
   let lo = S.launchY,
     hi = S.launchY;
   for (let i = 1; i <= stop; i++) {
@@ -1164,19 +1113,20 @@ function positionCannon(pts, stop) {
 }
 
 function updatePreview() {
+  if (!S.busy) say("");
   S.pf = null;
-  S.launchY = S.ang = 0;
+  S.launchX = S.launchY = S.ang = 0;
   camHome();
   const v = $("fx").value.trim();
   if (!v) return;
   try {
     const f = graph.compile(v);
-    const { pts, ev } = playerShot(S, f, graph.unit, YMAX, Math.min(X1 + 0.5, S.pvLen));
+    const { pts, ev } = playerShot(S, f, graph.unit, YMAX);
     S.blockedPreview = !!ev.block;
-    S.pf = pts.slice(0, ev.stop + 1);
-    positionCannon(S.pf, ev.stop);
-  } catch {
-    // Incomplete expressions are normal while typing.
+    S.pf = pts.slice(0, ev.stop + 1).filter(([x]) => x <= pts[0][0] + S.pvLen);
+    positionCannon(pts, ev.stop);
+  } catch (error) {
+    if (error instanceof RangeError) say(error.message, true);
   }
 }
 
@@ -1187,7 +1137,6 @@ $("fm").addEventListener("submit", (e) => {
 });
 $("fx").addEventListener("input", () => {
   updatePreview();
-  if ($("msg").classList.contains("err")) say("");
 });
 $("chips").addEventListener("click", (e) => {
   const b = e.target.closest("button");

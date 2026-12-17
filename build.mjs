@@ -1,7 +1,8 @@
+import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { Script } from "node:vm";
 const read = (name) => readFileSync("src/" + name, "utf8");
-const modules = ["math", "physics", "levels", "ratings", "audio", "game"];
+const modules = ["math", "examples", "physics", "levels", "ratings", "audio", "game"];
 // Each module has its own scope. Bundle named imports for offline file:// play.
 function bundle(name) {
   const exports = [];
@@ -15,8 +16,9 @@ function bundle(name) {
 }
 const js = '"use strict";{const modules={};\n' + modules.map(bundle).join("\n") + "\n}";
 new Script(js);
-const html = read("page.html")
+export const html = read("page.html")
   .replace(/\/\*STYLE\*\//, () => read("style.css"))
   .replace(/\/\*GAME\*\//, () => js);
 if (!html.includes(js) || !html.includes(read("style.css"))) throw Error("Missing template slot");
-writeFileSync("index.html", html);
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  writeFileSync("index.html", html);

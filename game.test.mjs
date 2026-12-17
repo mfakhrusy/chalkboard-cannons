@@ -129,6 +129,14 @@ test("lesson shots can still reach their targets", () => {
   ]) {
     const { ev } = playerShot(stage(l), compile(expr), 1, 35);
     assert.ok(ev.kills.length > 0, "level " + l);
+    const wide = graphScale(true);
+    const equivalent = "4*(" + expr.replaceAll("x", "((x+60)/4)") + ")";
+    const result = playerShot(stage(l), wide.compile(equivalent), wide.unit, 35);
+    assert.deepEqual(
+      result.ev.kills.map((k) => k.j),
+      ev.kills.map((k) => k.j),
+      "Wide lesson " + l,
+    );
   }
 });
 test("walls leave a gap and clear every target and boss position", () => {

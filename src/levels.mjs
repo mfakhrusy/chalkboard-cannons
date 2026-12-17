@@ -72,7 +72,7 @@ export const HAND = [
     ],
     r: [],
     fire: 0,
-    tip: "A number on its own makes a flat line at that height. Try <b>3</b>: the shot jumps up to y = 3 first, then flies flat.",
+    tip: "A number on its own makes a flat line at that height. Try <b>3</b>: the cannon starts at y = 3 and fires straight across.",
   },
   {
     n: "Fractions as slopes",
@@ -148,7 +148,7 @@ export const HAND = [
 ];
 const TIPS = [
   "From now on every level is new and a bit harder. Arches: <b>-0.05x(x-20)</b> lands at x = 20. Change 20 to move the landing spot, and 0.05 to make it taller.",
-  "Your shot always starts at your cannon. If y isn’t 0 when x = 0, the shot first jumps straight up or down to reach the curve, and rocks can block that jump.",
+  "The cannon starts at the first visible point on your graph. Try moving it with a constant.",
   "Stairs! <b>3floor(x/8)</b> climbs in steps, handy for hopping over rocks.",
   "Mix shapes together: <b>0.3x + 2sin(x)</b> is a wobbly ramp.",
   "V shapes: <b>abs(x-10) - 10</b> dives down to x = 10, then climbs back up.",
