@@ -207,18 +207,10 @@ function bossLevel(L) {
   }
   g = 0;
   while (e.length < nm && g++ < 800) {
-    const p = [
-      Math.round((7 + R() * 20) * 2) / 2,
-      Math.round((-10 + R() * 20) * 2) / 2,
-    ];
+    const p = [Math.round((7 + R() * 20) * 2) / 2, Math.round((-10 + R() * 20) * 2) / 2];
     if (!near(p, r, 1.4) && !near(p, e, 3.5) && !near(p, spots, 3.5)) e.push(p);
   }
-  const fire =
-    bn === 1
-      ? 0.03
-      : bn === 2
-        ? 0.06
-        : Math.max(0.12, Math.min(0.85, 0.22 + k * 0.025));
+  const fire = bn === 1 ? 0.03 : bn === 2 ? 0.06 : Math.max(0.12, Math.min(0.85, 0.22 + k * 0.025));
   return {
     n: "BOSS: " + BOSSES[(bn - 1) % BOSSES.length],
     boss: { spots, hp },
@@ -248,10 +240,7 @@ export function levelData(L) {
       r = [];
     let g = 0;
     while (e.length < n && g++ < 800) {
-      const p = [
-        Math.round((8 + R() * 20) * 2) / 2,
-        Math.round((-10 + R() * 20) * 2) / 2,
-      ];
+      const p = [Math.round((8 + R() * 20) * 2) / 2, Math.round((-10 + R() * 20) * 2) / 2];
       if (e.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > 3.5)) e.push(p);
     }
     g = 0;
@@ -280,9 +269,7 @@ export function terrain(level, d) {
   const guard = { x: 1.5, y: -5.5, r: level >= 21 ? 1.25 : 0.95, locked: true };
   const rocks = d.r
     .map(([x, y, r]) => ({ x, y, r }))
-    .filter(
-      (r) => Math.hypot(r.x - guard.x, r.y - guard.y) > r.r + guard.r + 0.25,
-    );
+    .filter((r) => Math.hypot(r.x - guard.x, r.y - guard.y) > r.r + guard.r + 0.25);
   rocks.push(guard);
   const walls = [];
   const targets = [
@@ -291,8 +278,7 @@ export function terrain(level, d) {
   ];
   const count = level < 7 ? 0 : level < 21 ? 1 : level < 36 ? 2 : 3;
   for (let i = 0; i < count; i++) {
-    const locked =
-      level >= 15 && (i === 0 ? level % 3 !== 1 : i === 2 && level >= 46);
+    const locked = level >= 15 && (i === 0 ? level % 3 !== 1 : i === 2 && level >= 46);
     const hp = locked ? Infinity : level < 11 ? 1 : level < 26 ? 2 : 3;
     const height =
       level < 11
@@ -303,13 +289,7 @@ export function terrain(level, d) {
             ? 7
             : Math.min(16, 9 + Math.floor((level - 21) / 4));
     const preferred =
-      level < 21
-        ? level === 17 || level === 18
-          ? 1
-          : -1
-        : (level + i) % 2
-          ? 1
-          : -1;
+      level < 21 ? (level === 17 || level === 18 ? 1 : -1) : (level + i) % 2 ? 1 : -1;
     const left = [4, 10, 17][i],
       right = [8, 16, 24][i];
     search: for (let h = height; h >= 4; h -= 2) {
@@ -318,15 +298,9 @@ export function terrain(level, d) {
           const y = side * (12 - h / 2),
             w = 1.1;
           const overlaps = (a, b, r) =>
-            Math.hypot(
-              Math.max(0, Math.abs(a - x) - w / 2),
-              Math.max(0, Math.abs(b - y) - h / 2),
-            ) <
+            Math.hypot(Math.max(0, Math.abs(a - x) - w / 2), Math.max(0, Math.abs(b - y) - h / 2)) <
             r + 0.25;
-          if (
-            targets.some((p) => overlaps(...p)) ||
-            rocks.some((r) => overlaps(r.x, r.y, r.r))
-          )
+          if (targets.some((p) => overlaps(...p)) || rocks.some((r) => overlaps(r.x, r.y, r.r)))
             continue;
           walls.push({ x, y, w, h, hp, locked });
           break search;

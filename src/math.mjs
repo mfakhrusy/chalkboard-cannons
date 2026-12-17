@@ -47,9 +47,9 @@ const NAMES = [
   "e",
 ];
 const GC = [
-  0.99999999999980993, 676.5203681218851, -1259.1392167224028,
-  771.32342877765313, -176.61502916214059, 12.507343278686905,
-  -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+  0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+  -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6,
+  1.5056327351493116e-7,
 ];
 function gamma(z) {
   if (z < 0.5) return Math.PI / (Math.sin(Math.PI * z) * gamma(1 - z));
@@ -103,9 +103,7 @@ function tokenize(s) {
       i += nm.length;
       continue;
     }
-    throw Error(
-      "I don’t understand “" + c + "”. Use x, numbers, + − * / ^ and brackets.",
-    );
+    throw Error("I don’t understand “" + c + "”. Use x, numbers, + − * / ^ and brackets.");
   }
   return t;
 }
@@ -206,9 +204,7 @@ export function compile(src) {
   const f = expr();
   if (p < t.length)
     throw Error(
-      pk() === ")"
-        ? "There is an extra closing bracket )."
-        : "I can’t read part of that.",
+      pk() === ")" ? "There is an extra closing bracket )." : "I can’t read part of that.",
     );
   return f;
 }

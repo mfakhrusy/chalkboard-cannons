@@ -23,18 +23,14 @@
       <h1>Chalkboard Cannons</h1>
       <div class="stats">
         <span>Level <b id="lv">1</b></span
-        ><span id="hearts" aria-label="hearts"></span
-        ><span>Score <b id="sc">0</b></span>
+        ><span id="hearts" aria-label="hearts"></span><span>Score <b id="sc">0</b></span>
       </div>
     </header>
     <main class="wrap">
       <section>
         <div class="frame">
           <div class="board">
-            <canvas
-              id="cv"
-              aria-label="Game board: a graph with your cannon on the left"
-            ></canvas>
+            <canvas id="cv" aria-label="Game board: a graph with your cannon on the left"></canvas>
             <div id="ov" class="ov" hidden>
               <div>
                 <h2 id="ovT"></h2>
@@ -68,11 +64,9 @@
           <button id="fire" type="submit">Fire!</button>
         </form>
         <div class="chips" id="chips">
-          <button type="button" data-i="x">x</button
-          ><button type="button" data-i="^2">x²</button
+          <button type="button" data-i="x">x</button><button type="button" data-i="^2">x²</button
           ><button type="button" data-i="()">( )</button>
-          <button type="button" data-i="^3">x³</button
-          ><button type="button" data-i="/">÷</button>
+          <button type="button" data-i="^3">x³</button><button type="button" data-i="/">÷</button>
           <button type="button" data-i="sin()">sin</button
           ><button type="button" data-i="cos()">cos</button
           ><button type="button" data-i="tan()">tan</button>
@@ -84,8 +78,7 @@
           ><button type="button" data-i="atan()">atan</button
           ><button type="button" data-i="tanh()">tanh</button
           ><button type="button" data-i="sech()">sech</button
-          ><button type="button" data-i="!">n!</button
-          ><button type="button" data-i="pi">π</button
+          ><button type="button" data-i="!">n!</button><button type="button" data-i="pi">π</button
           ><button type="button" data-i="CLR">clear</button>
         </div>
         <p id="msg" role="status" class="msg" aria-live="polite"></p>
@@ -94,55 +87,41 @@
         <div class="note">
           <h2 id="tt">Level 1</h2>
           <p id="tip"></p>
-          <button id="hintB" type="button" class="ghost hb">
-            Need a hint?
-          </button>
+          <button id="hintB" type="button" class="ghost hb">Need a hint?</button>
           <p id="hintOut" class="hint" aria-live="polite"></p>
         </div>
         <div class="note">
           <h2>Shape book</h2>
-          <p class="small">
-            Every function makes a shape. Tap one to see it on the board.
-          </p>
+          <p class="small">Every function makes a shape. Tap one to see it on the board.</p>
           <div id="book" class="book"></div>
         </div>
         <div class="note">
           <h2>How to play</h2>
           <ul>
             <li>
-              Your cannon starts at (−60, 0) on Wide or (0, 0) on Classic. Type
-              a function and press
+              Your cannon follows the curve at x = −60 on Wide or x = 0 on Classic. It returns to y
+              = 0 when glitches fire back. Type a function and press
               <strong>Fire</strong> or Enter.
             </li>
             <li>
-              The shot follows your curve to the right. Hit every pink glitch to
-              clear the level. One shot can hit several!
+              The shot follows your curve to the right. Hit every pink glitch to clear the level.
+              One shot can hit several!
             </li>
             <li>
-              Hitting a rock or wall cancels all hits on that shot. Locked
-              obstacles never break. Other rocks chip away, and numbered walls
-              lose one point per impact.
+              Hitting a rock or wall cancels all hits on that shot. Locked obstacles never break.
+              Other rocks chip away, and numbered walls lose one point per impact.
             </li>
+            <li>From level 13 the glitches shoot back. Lose 3 hearts and you replay the level.</li>
             <li>
-              From level 13 the glitches shoot back. Lose 3 hearts and you
-              replay the level.
-            </li>
-            <li>
-              Every 5th level is a boss! Bosses take several hits, jump to a new
-              spot after each one, and always fire back.
+              Every 5th level is a boss! Bosses take several hits, jump to a new spot after each
+              one, and always fire back.
             </li>
             <li>Touch or hover the board to read coordinates.</li>
           </ul>
         </div>
-        <label class="tog"
-          ><input type="checkbox" id="pv" checked /> Show my aiming line</label
-        >
-        <label class="tog"
-          ><input type="checkbox" id="snd" checked /> Sound effects</label
-        >
-        <button id="restart" type="button" class="ghost">
-          Restart this level
-        </button>
+        <label class="tog"><input type="checkbox" id="pv" checked /> Show my aiming line</label>
+        <label class="tog"><input type="checkbox" id="snd" checked /> Sound effects</label>
+        <button id="restart" type="button" class="ghost">Restart this level</button>
         <p class="small">Progress is saved in this browser.</p>
       </aside>
     </main>

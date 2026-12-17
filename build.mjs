@@ -6,30 +6,17 @@ const modules = ["math", "physics", "levels", "ratings", "audio", "game"];
 function bundle(name) {
   const exports = [];
   const body = read(name + ".mjs")
-    .replace(
-      /^import\s*\{([^}]+)\}\s*from\s*["']\.\/(\w+)\.mjs["'];?/gm,
-      "const {$1}=modules.$2;",
-    )
+    .replace(/^import\s*\{([^}]+)\}\s*from\s*["']\.\/(\w+)\.mjs["'];?/gm, "const {$1}=modules.$2;")
     .replace(/^export (function|const) (\w+)/gm, (_, kind, id) => {
       exports.push(id);
       return kind + " " + id;
     });
-  return (
-    "modules." +
-    name +
-    "=(()=>{\n" +
-    body +
-    "\nreturn {" +
-    exports.join(",") +
-    "};})();"
-  );
+  return "modules." + name + "=(()=>{\n" + body + "\nreturn {" + exports.join(",") + "};})();";
 }
-const js =
-  '"use strict";{const modules={};\n' + modules.map(bundle).join("\n") + "\n}";
+const js = '"use strict";{const modules={};\n' + modules.map(bundle).join("\n") + "\n}";
 new Script(js);
 const html = read("page.html")
   .replace(/\/\*STYLE\*\//, () => read("style.css"))
   .replace(/\/\*GAME\*\//, () => js);
-if (!html.includes(js) || !html.includes(read("style.css")))
-  throw Error("Missing template slot");
+if (!html.includes(js) || !html.includes(read("style.css"))) throw Error("Missing template slot");
 writeFileSync("index.html", html);

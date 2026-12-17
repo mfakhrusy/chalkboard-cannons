@@ -2,13 +2,12 @@ const $ = (id) => document.getElementById(id);
 /* ---------- sound effects (made on the fly, no files) ---------- */
 let AC = null;
 try {
-  if (localStorage.getItem("chalkCannons.mute") === "1")
-    $("snd").checked = false;
-} catch (e) {}
+  if (localStorage.getItem("chalkCannons.mute") === "1") $("snd").checked = false;
+} catch {}
 $("snd").addEventListener("change", () => {
   try {
     localStorage.setItem("chalkCannons.mute", $("snd").checked ? "0" : "1");
-  } catch (e) {}
+  } catch {}
   if ($("snd").checked) {
     audio();
     SFX.pop(0);
@@ -18,7 +17,7 @@ export function audio() {
   try {
     if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
     if (AC.state === "suspended") AC.resume().catch(() => {});
-  } catch (e) {
+  } catch {
     AC = null;
   }
   return AC;
@@ -40,7 +39,7 @@ function tone(f1, f2, dur, type, vol, delay = 0) {
     g.connect(AC.destination);
     o.start(t);
     o.stop(t + dur + 0.05);
-  } catch (e) {}
+  } catch {}
 }
 function noise(dur, vol, freq, delay = 0) {
   if (!on()) return;
@@ -62,7 +61,7 @@ function noise(dur, vol, freq, delay = 0) {
     f.connect(g);
     g.connect(AC.destination);
     s.start(t);
-  } catch (e) {}
+  } catch {}
 }
 export const SFX = {
   fire: () => {
@@ -96,9 +95,6 @@ export const SFX = {
     tone(330, 70, 0.45, "triangle", 0.18);
     noise(0.2, 0.25, 900);
   },
-  win: () =>
-    [659, 784, 1047].forEach((f, i) =>
-      tone(f, f * 1.01, 0.2, "triangle", 0.11, i * 0.11),
-    ),
+  win: () => [659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, 0.2, "triangle", 0.11, i * 0.11)),
 };
 document.addEventListener("pointerdown", audio, { once: true });

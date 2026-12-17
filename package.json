@@ -1,13 +1,20 @@
 {
   "name": "chalkboard-cannons",
   "private": true,
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "test": "node --test game.test.mjs",
     "build": "node build.mjs",
-    "check": "npm test && npm run build",
-    "deploy": "sh deploy.sh"
+    "check": "npm run lint && npm run format:check && npm test && npm run build",
+    "deploy": "sh deploy.sh",
+    "format": "oxfmt --write src *.mjs package.json",
+    "format:check": "oxfmt --check src *.mjs package.json",
+    "lint": "oxlint --deny-warnings src *.mjs"
+  },
+  "devDependencies": {
+    "oxfmt": "0.82.0",
+    "oxlint": "1.92.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

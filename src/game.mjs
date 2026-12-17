@@ -1,16 +1,6 @@
 import { graphScale } from "./math.mjs";
 import { HAND, levelData, terrain } from "./levels.mjs";
-import {
-  X0,
-  X1,
-  Y0,
-  Y1,
-  trace,
-  solid,
-  resolve,
-  impact,
-  playerShot,
-} from "./physics.mjs";
+import { X0, X1, Y0, Y1, trace, solid, resolve, impact, playerShot } from "./physics.mjs";
 import { audio, SFX } from "./audio.mjs";
 import { record, stars } from "./ratings.mjs";
 const $ = (id) => document.getElementById(id);
@@ -22,7 +12,7 @@ try {
 let graph = graphScale(wide);
 $("scale").value = wide ? "wide" : "classic";
 const wideTip =
-  "Start at (−60, 0). Each grid square is 4 units. Use 0 for a flat shot. Try <b>30sech(x+40)</b> for a peak at (−40, 30).";
+  "Your cannon follows the curve at x = −60. Each grid square is 4 units. Use 0 for a flat shot. Try <b>30sech(x+40)</b> for a peak at (−40, 30).";
 const cv = $("cv"),
   ctx = cv.getContext("2d"),
   terr = document.createElement("canvas"),
@@ -35,7 +25,7 @@ const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let W = 1,
   H = 1,
   DPR = 1;
-/* camera: V is what's on screen, VT is where it is gliding to. Shots that hit something off the top or bottom make it zoom out (up to ZMAX times). */
+// V is the current view. VT fits the trajectory while keeping the board visible.
 const V = { x0: X0, x1: X1, y0: Y0, y1: Y1 },
   VT = { ...V },
   YMAX = 35,
@@ -62,6 +52,7 @@ function camFit(lo, hi) {
 }
 
 const S = {
+  launchY: 0,
   level: 1,
   score: 0,
   levelStart: 0,
@@ -86,11 +77,7 @@ function build(L) {
   S.playerShots = 0;
   S.par = d.e.length + (d.boss?.hp || 0);
   $("goal").textContent =
-    "★★★  " +
-    S.par +
-    " shot" +
-    (S.par === 1 ? "" : "s") +
-    " or fewer · full hearts";
+    "★★★  " + S.par + " shot" + (S.par === 1 ? "" : "s") + " or fewer · full hearts";
   const best = record(L, 0);
   $("best").textContent = best ? "Best " + "★".repeat(best) : "";
   camHome(true);
@@ -166,11 +153,8 @@ function hud() {
 }
 function save() {
   try {
-    localStorage.setItem(
-      "chalkCannons.v1",
-      JSON.stringify({ level: S.level, score: S.score }),
-    );
-  } catch (e) {}
+    localStorage.setItem("chalkCannons.v1", JSON.stringify({ level: S.level, score: S.score }));
+  } catch {}
 }
 function say(t, err) {
   const m = $("msg");
@@ -185,7 +169,7 @@ function play(pts, col, ev, done) {
     ev,
     i: 0,
     done,
-    wait: RM ? 0 : Math.abs(VT.y1 - V.y1) > 0.5 ? 24 : 0,
+    wait: RM ? 0 : Math.max(Math.abs(VT.y1 - V.y1), Math.abs(VT.y0 - V.y0)) > 0.5 ? 24 : 0,
     src:
       col === YEL
         ? $("fx")
@@ -210,18 +194,21 @@ function fire() {
     );
     return;
   }
-  const { pts, ev, zoom } = playerShot(S, f, graph.unit, YMAX);
-  if (zoom) {
-    const last = ev.block ? ev.stop : ev.kills.at(-1).i;
-    let lo = 0,
-      hi = 0;
-    for (let i = 0; i <= last; i++) {
-      const y = pts[i][1];
-      if (y < lo) lo = y;
-      if (y > hi) hi = y;
-    }
-    camFit(lo, hi);
+  if (Math.abs(f(0)) > YMAX) {
+    say(
+      "At x = " +
+        graph.x(0) +
+        ", use a starting y from " +
+        graph.y(-YMAX) +
+        " to " +
+        graph.y(YMAX) +
+        ".",
+      true,
+    );
+    return;
   }
+  const { pts, ev } = playerShot(S, f, graph.unit, YMAX);
+  positionCannon(pts, ev.stop);
   S.playerShots++;
   hud();
   S.busy = true;
@@ -229,8 +216,7 @@ function fire() {
   say("");
   audio();
   SFX.fire();
-  play(pts, YEL, ev, (A) => {
-    if (zoom) setTimeout(camHome, 900);
+  play(pts, YEL, ev, () => {
     const k = ev.kills.length;
     const bk = ev.kills.find((q) => q.boss),
       B = S.enemies.find((e) => e.boss);
@@ -254,11 +240,7 @@ function fire() {
       S.score += k * 100 + bonus;
       say(
         k > 1
-          ? (k === 2
-              ? "Double hit!"
-              : k === 3
-                ? "Triple hit!"
-                : k + " in one shot!") +
+          ? (k === 2 ? "Double hit!" : k === 3 ? "Triple hit!" : k + " in one shot!") +
               " +" +
               (k * 100 + bonus)
           : "Hit! +100",
@@ -270,11 +252,7 @@ function fire() {
           ? "Locked " + (o.w ? "wall" : "rock") + ". Aim around it."
           : o.w
             ? o.hp
-              ? "Wall needs " +
-                o.hp +
-                " more hit" +
-                (o.hp === 1 ? "" : "s") +
-                "."
+              ? "Wall needs " + o.hp + " more hit" + (o.hp === 1 ? "" : "s") + "."
               : "Wall broken! The way is clear."
             : "Rock chipped. Try the opening.";
         say("Shot blocked — no points. " + outcome, true);
@@ -301,8 +279,12 @@ function fire() {
       setTimeout(win, 500);
       return;
     }
-    if (S.skill > 0) setTimeout(enemyTurn, 700);
-    else {
+    if (S.skill > 0) {
+      // Enemy shots target the home position between player turns.
+      S.launchY = S.ang = 0;
+      camHome();
+      setTimeout(enemyTurn, 700);
+    } else {
       S.busy = false;
       lock(false);
     }
@@ -362,6 +344,7 @@ function enemyTurn() {
       say("Ouch! You lost a heart. Your turn.", true);
     } else say("The glitch missed! Your turn.");
     S.busy = false;
+    updatePreview();
     lock(false);
   });
 }
@@ -394,9 +377,7 @@ function coach(f) {
     d = r2(Math.abs(e.y - y));
   if (d < 0.9)
     return (
-      "Your curve does pass the glitch at x = " +
-      e.x +
-      ", but something blocked the shot first."
+      "Your curve does pass the glitch at x = " + e.x + ", but something blocked the shot first."
     );
   return (
     "When x = " +
@@ -447,9 +428,7 @@ function hint() {
       dir = e.y >= 0 ? "up" : "down";
     if (clearPath((x) => m * x, e.x)) {
       out = !e.y
-        ? "This glitch is level with your cannon (y = " +
-          e.y +
-          "). A flat line works: try  y = 0."
+        ? "This glitch is on the horizontal axis (y = " + e.y + "). A flat line works: try  y = 0."
         : S.hint < 2
           ? "Look at the glitch at (" +
             e.x +
@@ -488,9 +467,7 @@ function hint() {
             " ✓";
       break;
     }
-    for (const h of [
-      0.05, -0.05, 0.1, -0.1, 0.15, -0.15, 0.25, -0.25, 0.4, -0.4,
-    ])
+    for (const h of [0.05, -0.05, 0.1, -0.1, 0.15, -0.15, 0.25, -0.25, 0.4, -0.4])
       if (clearPath((x) => m * x + h * x * (e.x - x), e.x)) {
         out =
           S.hint < 2
@@ -520,8 +497,7 @@ function hint() {
     if (out) break;
   }
   $("hintOut").textContent =
-    out ||
-    "Try a different curve. Aim around locks or break through an unlocked obstacle.";
+    out || "Try a different curve. Aim around locks or break through an unlocked obstacle.";
 }
 const BOOK = [
   ["x", "A straight line. Up 1 for every 1 across."],
@@ -532,15 +508,9 @@ const BOOK = [
   ["-0.1x(x-14)", "An arch that lands back on 0 at x = 14."],
   ["x^3/400", "A cubic: flat at first, then shoots up fast."],
   ["3sin(x)", "Waves. The 3 sets how tall they are."],
-  [
-    "3cos(x)",
-    "The same wave, but it starts at the top (y = 3), so the shot jumps up first.",
-  ],
+  ["3cos(x)", "The same wave, but it starts at the top (y = 3), so the shot jumps up first."],
   ["sin(x/4)*6", "Dividing x stretches the wave: longer, slower waves."],
-  [
-    "tan(x/8)",
-    "Tangent: rises slowly, then rockets up to a cliff near x = 12.6.",
-  ],
+  ["tan(x/8)", "Tangent: rises slowly, then rockets up to a cliff near x = 12.6."],
   ["-tan(x/8)", "The same tangent flipped: a steep dive."],
   ["abs(x-8)", "A V shape with its corner at x = 8."],
   ["sqrt(x)", "Climbs fast at first, then slows down."],
@@ -548,10 +518,7 @@ const BOOK = [
   ["4log(x+1)", "Logarithm: climbs, but slower and slower."],
   ["exp(x/6)-1", "Exponential: grows faster and faster, like doubling."],
   ["4atan(x-10)", "An S-step: flat, a smooth jump at x = 10, flat again."],
-  [
-    "5tanh(x-10)+5",
-    "Hyperbolic tangent: a sharper S-step that rises from 0 to 10 around x = 10.",
-  ],
+  ["5tanh(x-10)+5", "Hyperbolic tangent: a sharper S-step that rises from 0 to 10 around x = 10."],
   ["5tanh(x/4)", "tanh climbs, then levels off at 5 and never goes higher."],
   [
     "6sech((x-10)/2)",
@@ -563,10 +530,7 @@ const BOOK = [
     "(x/4)!",
     "Factorial: 4! = 1×2×3×4 = 24. Grows super fast! Between whole numbers it’s a smooth curve.",
   ],
-  [
-    "floor(x/4)!",
-    "Factorial stairs: 1, 1, 2, 6… each step much taller than the last.",
-  ],
+  ["floor(x/4)!", "Factorial stairs: 1, 1, 2, 6… each step much taller than the last."],
   ["3sign(x-12)", "A sudden cliff at x = 12: from -3 up to 3."],
 ];
 
@@ -576,13 +540,10 @@ function renderBook() {
         ["sech(x+40)30", "A narrow bell at (−40, 30)."],
         ["30sech((x+40)/5)", "A wider bell with the same peak."],
         ["0", "A flat line along the horizontal axis."],
-        [
-          "0.5(x+60)",
-          "Start at the cannon and rise one unit for every two across.",
-        ],
+        ["0.5(x+60)", "Start at the cannon and rise one unit for every two across."],
         ["12sin((x+60)/6)", "A wave that starts at the cannon."],
         ["-0.01(x+60)(x-60)", "An arch peaking at (0, 36)."],
-        ...BOOK.map(([f, t]) => [
+        ...BOOK.map(([f]) => [
           "4*(" + f.replace(/x(?!p)/g, "((x+60)/4)") + ")",
           "Classic shape scaled to Wide: " + f,
         ]),
@@ -668,8 +629,7 @@ function win() {
   S.level = L + 1;
   save();
   S.level = L;
-  const next =
-    (L + 1) % 5 === 0 ? "Boss next!" : S.lastLesson ? "Lessons complete!" : "";
+  const next = (L + 1) % 5 === 0 ? "Boss next!" : S.lastLesson ? "Lessons complete!" : "";
   ov(
     "Level " + L + " cleared!",
     "★".repeat(rating) +
@@ -759,14 +719,8 @@ function drawTerrain() {
     tctx.beginPath();
     for (let i = 0; i < 5; i++) {
       const a = i * 1.3 + r.x;
-      tctx.moveTo(
-        sx(r.x + Math.cos(a) * r.r * 0.3),
-        sy(r.y + Math.sin(a) * r.r * 0.3),
-      );
-      tctx.lineTo(
-        sx(r.x + Math.cos(a) * r.r * 0.65),
-        sy(r.y + Math.sin(a + 0.3) * r.r * 0.65),
-      );
+      tctx.moveTo(sx(r.x + Math.cos(a) * r.r * 0.3), sy(r.y + Math.sin(a) * r.r * 0.3));
+      tctx.lineTo(sx(r.x + Math.cos(a) * r.r * 0.65), sy(r.y + Math.sin(a + 0.3) * r.r * 0.65));
     }
     tctx.stroke();
   }
@@ -833,16 +787,14 @@ function grid() {
     g = z < 1.5 ? 1 : 2;
   ctx.lineWidth = 1;
   for (let x = Math.ceil(V.x0 / g) * g; x <= V.x1; x += g) {
-    ctx.strokeStyle =
-      (x / g) % 2 ? "rgba(238,240,234,.035)" : "rgba(238,240,234,.08)";
+    ctx.strokeStyle = (x / g) % 2 ? "rgba(238,240,234,.035)" : "rgba(238,240,234,.08)";
     ctx.beginPath();
     ctx.moveTo(sx(x) + 0.5, 0);
     ctx.lineTo(sx(x) + 0.5, H);
     ctx.stroke();
   }
   for (let y = Math.ceil(V.y0 / g) * g; y <= V.y1; y += g) {
-    ctx.strokeStyle =
-      (y / g) % 2 ? "rgba(238,240,234,.035)" : "rgba(238,240,234,.08)";
+    ctx.strokeStyle = (y / g) % 2 ? "rgba(238,240,234,.035)" : "rgba(238,240,234,.08)";
     ctx.beginPath();
     ctx.moveTo(0, sy(y) + 0.5);
     ctx.lineTo(W, sy(y) + 0.5);
@@ -872,8 +824,7 @@ function grid() {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const step = (wide || W < 520 ? 5 : 4) * (z < 1.5 ? 1 : z < 2.4 ? 2 : 3);
-  for (let x = step; x <= X1; x += step)
-    ctx.fillText(graph.x(x), sx(x), sy(0) + 4);
+  for (let x = step; x <= X1; x += step) ctx.fillText(graph.x(x), sx(x), sy(0) + 4);
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   for (let y = Math.ceil((V.y0 + 0.5) / step) * step; y < V.y1 - 0.5; y += step)
@@ -932,9 +883,7 @@ function glitch(e, t) {
   ctx.beginPath();
   for (let i = 0; i <= 16; i++) {
     const a = (i / 16) * Math.PI * 2,
-      rr =
-        r * (i % 2 ? 0.78 : 1.06) +
-        (RM ? 0 : Math.sin(t / 200 + e.ph + i) * r * 0.04);
+      rr = r * (i % 2 ? 0.78 : 1.06) + (RM ? 0 : Math.sin(t / 200 + e.ph + i) * r * 0.04);
     ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
   }
   ctx.closePath();
@@ -968,7 +917,7 @@ function glitch(e, t) {
 function cannon() {
   const r = 0.9 * U();
   ctx.save();
-  ctx.translate(sx(0), sy(0));
+  ctx.translate(sx(0), sy(S.launchY));
   ctx.save();
   ctx.rotate(-S.ang);
   ctx.fillStyle = YEL;
@@ -1071,13 +1020,8 @@ function frame(t) {
   if (A && A.wait > 0) A.wait -= dt;
   else if (A) {
     const before = A.i;
-    A.v = Math.min(
-      34,
-      ((A.v || 2) + 0.15 / 0.065) * Math.pow(1.065, dt) - 0.15 / 0.065,
-    );
-    A.distance =
-      (A.distance || 0) +
-      dt * (RM ? 400 : A.v) * Math.max(1, A.pts.length / 1800);
+    A.v = Math.min(34, ((A.v || 2) + 0.15 / 0.065) * Math.pow(1.065, dt) - 0.15 / 0.065);
+    A.distance = (A.distance || 0) + dt * (RM ? 400 : A.v) * Math.max(1, A.pts.length / 1800);
     A.i = Math.min(A.pts.length, Math.max(1, Math.ceil(A.distance)));
     for (const k of A.ev.kills)
       if (k.i >= before && k.i < A.i) {
@@ -1117,24 +1061,14 @@ function frame(t) {
         poof(0, 0, YEL, 26);
         SFX.hurt();
       }
-      S.trails = [
-        ...S.trails.filter((z) => z.col !== A.col),
-        { pts: A.pts, col: A.col },
-      ];
+      S.trails = [...S.trails.filter((z) => z.col !== A.col), { pts: A.pts, col: A.col }];
       S.anim = null;
       A.done(A);
     }
   }
   ctx.fillStyle = BOARD;
   ctx.fillRect(0, 0, W, H);
-  const vg = ctx.createRadialGradient(
-    W / 2,
-    H / 2,
-    H * 0.2,
-    W / 2,
-    H / 2,
-    W * 0.75,
-  );
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.75);
   vg.addColorStop(0, "rgba(255,255,255,.04)");
   vg.addColorStop(1, "rgba(0,0,0,.3)");
   ctx.fillStyle = vg;
@@ -1166,7 +1100,7 @@ function frame(t) {
       bubble(
         "y = " + (v.length > 34 ? v.slice(0, 33) + "…" : v),
         sx(0),
-        sy(0) - U() * 1.25,
+        sy(S.launchY) - U() * 1.25,
       );
   }
   if (A) {
@@ -1209,42 +1143,41 @@ function frame(t) {
     ctx.stroke();
     ctx.setLineDash([]);
     label(
-      "(" +
-        Math.round(graph.x(x) * 2) / 2 +
-        ", " +
-        Math.round(graph.y(y) * 2) / 2 +
-        ")",
+      "(" + Math.round(graph.x(x) * 2) / 2 + ", " + Math.round(graph.y(y) * 2) / 2 + ")",
       sx(x),
       sy(y) - 10,
       CHALK,
     );
   }
 }
+function positionCannon(pts, stop) {
+  S.launchY = pts[0][1];
+  const next = pts.find(([x]) => x > 0);
+  S.ang = next ? Math.atan2(next[1] - S.launchY, next[0]) : 0;
+  let lo = S.launchY,
+    hi = S.launchY;
+  for (let i = 1; i <= stop; i++) {
+    lo = Math.min(lo, pts[i][1]);
+    hi = Math.max(hi, pts[i][1]);
+  }
+  camFit(lo, hi);
+}
+
 function updatePreview() {
   S.pf = null;
-  S.ang = 0;
+  S.launchY = S.ang = 0;
+  camHome();
   const v = $("fx").value.trim();
   if (!v) return;
   try {
     const f = graph.compile(v);
-    if (!isFinite(f(0))) return;
-    const path = trace(
-      f,
-      0,
-      Math.min(X1 + 0.5, S.pvLen),
-      0,
-      YMAX + 1,
-      graph.unit,
-    );
-    const predicted = resolve(S, path, true, YMAX);
-    S.blockedPreview = !!predicted.block;
-    S.pf = path.slice(0, predicted.stop + 1);
-    const y0 = f(0),
-      y1 = f(0.3);
-    if (isFinite(y1) && Math.abs(y0) < 0.05)
-      S.ang = Math.max(-1.4, Math.min(1.4, Math.atan2(y1 - y0, 0.3)));
-    else S.ang = y0 > 0 ? 1.4 : y0 < 0 ? -1.4 : 0;
-  } catch (e) {}
+    const { pts, ev } = playerShot(S, f, graph.unit, YMAX, Math.min(X1 + 0.5, S.pvLen));
+    S.blockedPreview = !!ev.block;
+    S.pf = pts.slice(0, ev.stop + 1);
+    positionCannon(S.pf, ev.stop);
+  } catch {
+    // Incomplete expressions are normal while typing.
+  }
 }
 
 /* ---------- wiring ---------- */
@@ -1303,7 +1236,7 @@ ro.observe(cv);
 let saved = null;
 try {
   saved = JSON.parse(localStorage.getItem("chalkCannons.v1"));
-} catch (e) {}
+} catch {}
 resize();
 if (saved && saved.level > 1) {
   S.score = saved.score || 0;

@@ -13,9 +13,7 @@ export function trace(f, xa, xb, y0, lim = Y1 + 1, unit = 1) {
       y = f(x);
     if (!Number.isFinite(y)) break;
     const [px, py] = pts.at(-1);
-    const count = k
-      ? Math.min(8, Math.max(1, Math.ceil(Math.abs(y - py) / 0.25)))
-      : 1;
+    const count = k ? Math.min(8, Math.max(1, Math.ceil(Math.abs(y - py) / 0.25))) : 1;
     for (let i = 1; i <= count; i++) {
       const u = i === count ? x : px + ((x - px) * i) / count,
         v = i === count ? y : f(u);
@@ -55,11 +53,7 @@ export function resolve(S, pts, mine, lim = Y1 + 0.3) {
       if (mine) {
         let bossHit = false;
         S.enemies.forEach((e, j) => {
-          if (
-            e.alive &&
-            !seen.has(j) &&
-            Math.hypot(x - e.x, y - e.y) < e.r + 0.05
-          ) {
+          if (e.alive && !seen.has(j) && Math.hypot(x - e.x, y - e.y) < e.r + 0.05) {
             seen.add(j);
             ev.kills.push({ i, j, x: e.x, y: e.y, boss: e.boss });
             if (e.boss) bossHit = true;
@@ -83,19 +77,10 @@ export function resolve(S, pts, mine, lim = Y1 + 0.3) {
 
 function obstacleAt(S, x, y) {
   for (const w of S.walls || [])
-    if (
-      w.hp > 0 &&
-      Math.abs(x - w.x) <= w.w / 2 &&
-      Math.abs(y - w.y) <= w.h / 2
-    )
-      return w;
+    if (w.hp > 0 && Math.abs(x - w.x) <= w.w / 2 && Math.abs(y - w.y) <= w.h / 2) return w;
   for (const r of S.rocks)
     if ((x - r.x) ** 2 + (y - r.y) ** 2 <= r.r * r.r) {
-      if (
-        r.locked ||
-        !S.craters.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r)
-      )
-        return r;
+      if (r.locked || !S.craters.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r)) return r;
     }
 }
 export function solid(S, x, y) {
@@ -109,15 +94,11 @@ export function impact(S, ev) {
   if (o.w) o.hp = Math.max(0, o.hp - 1);
   else S.craters.push(ev.crater);
 }
-export function playerShot(S, f, unit, maxY) {
-  const pts = trace(f, 0, X1 + 0.5, 0, Y1 + 1, unit),
-    ev = resolve(S, pts, true);
-  if (ev.block || ev.kills.some((k) => k.boss)) return { pts, ev, zoom: false };
-  if (pts.at(-1)[0] < X1 + 0.5 || ev.stop < pts.length - 1) {
-    const full = trace(f, 0, X1 + 0.5, 0, maxY + 1, unit),
-      extended = resolve(S, full, true, maxY);
-    if (extended.block || extended.kills.length > ev.kills.length)
-      return { pts: full, ev: extended, zoom: true };
-  }
-  return { pts, ev, zoom: false };
+export function playerShot(S, f, unit, maxY, end = X1 + 0.5) {
+  const start = f(0);
+  if (!Number.isFinite(start) || Math.abs(start) > maxY)
+    throw new RangeError("The cannon cannot reach that starting height.");
+  const pts = trace(f, 0, end, start, maxY + 1, unit);
+  const ev = resolve(S, pts, true, maxY);
+  return { pts, ev };
 }

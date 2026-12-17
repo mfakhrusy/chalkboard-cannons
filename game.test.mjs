@@ -148,3 +148,22 @@ test("walls leave a gap and clear every target and boss position", () => {
     }
   }
 });
+
+test("Wide y=x starts on the diagonal and reaches the origin", () => {
+  const g = graphScale(true),
+    s = board();
+  s.enemies[0].x = 15;
+  const { pts, ev } = playerShot(s, g.compile("x"), g.unit, 35);
+  assert.deepEqual(pts[0], [0, -15]);
+  assert.ok(pts.every(([x, y]) => Math.abs(g.x(x) - g.y(y)) < 1e-8));
+  assert.equal(ev.kills.length, 1);
+  assert.ok(pts[ev.stop][0] >= 30);
+});
+test("a raised line never sweeps through obstacles below its launch point", () => {
+  const s = board();
+  s.rocks.push({ x: 0, y: 4, r: 1 });
+  const { pts, ev } = playerShot(s, () => 8, 1, 35);
+  assert.ok(pts.every(([, y]) => y === 8));
+  assert.equal(ev.block, undefined);
+  assert.throws(() => playerShot(s, () => Infinity, 1, 35), RangeError);
+});
