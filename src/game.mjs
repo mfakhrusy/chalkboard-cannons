@@ -346,7 +346,14 @@ function coach(f) {
         best = [e, y];
       }
     }
-  if (!best) return "Try a different curve.";
+  if (!best) {
+    const target = S.enemies.find((e) => e.alive);
+    return target
+      ? "Your equation has no real value at x = " +
+          r2(graph.x(target.x)) +
+          ". Try shifting the curve."
+      : "Try a different curve.";
+  }
   if (wide) {
     const [e, y] = best;
     return (
@@ -923,10 +930,16 @@ function bubble(txt, x, y) {
   ctx.font = fs + "px 'Gochi Hand',cursive";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const w = ctx.measureText(txt).width + 18,
+  const w = Math.min(W - 8, ctx.measureText(txt).width + 18),
     h = fs + 12,
-    bx = Math.max(4, Math.min(W - w - 4, x - 16)),
-    by = Math.max(4, y - h);
+    gap = U() * 1.25 + 7;
+  // Curves entering at the top edge (e.g. x²) need a side label.
+  // Prefer the left so the label stays out of the outgoing trajectory.
+  const above = y - gap - h >= 4;
+  const left = x - gap - w >= 4;
+  const bx = above ? Math.max(4, Math.min(W - w - 4, x - 16)) : left ? x - gap - w : x + gap;
+  if (bx < 4 || bx + w > W - 4 || w < 30) return;
+  const by = above ? y - gap - h : Math.max(4, Math.min(H - h - 4, y - h / 2));
   ctx.fillStyle = "rgba(35,41,44,.92)";
   ctx.strokeStyle = YEL;
   ctx.lineWidth = 2;
@@ -934,20 +947,22 @@ function bubble(txt, x, y) {
   ctx.roundRect(bx, by, w, h, 8);
   ctx.fill();
   ctx.stroke();
-  const tx = Math.min(Math.max(x, bx + 10), bx + w - 10);
+  const tx = above ? Math.min(Math.max(x, bx + 10), bx + w - 10) : left ? bx + w : bx;
+  const ty = above ? by + h : Math.min(Math.max(y, by + 8), by + h - 8);
   ctx.beginPath();
-  ctx.moveTo(tx - 6, by + h);
-  ctx.lineTo(tx, by + h + 7);
-  ctx.lineTo(tx + 6, by + h);
-  ctx.closePath();
+  if (above) {
+    ctx.moveTo(tx - 6, ty);
+    ctx.lineTo(tx, ty + 7);
+    ctx.lineTo(tx + 6, ty);
+  } else {
+    ctx.moveTo(tx, ty - 6);
+    ctx.lineTo(tx + (left ? 7 : -7), ty);
+    ctx.lineTo(tx, ty + 6);
+  }
   ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(tx - 6, by + h);
-  ctx.lineTo(tx, by + h + 7);
-  ctx.lineTo(tx + 6, by + h);
   ctx.stroke();
   ctx.fillStyle = YEL;
-  ctx.fillText(txt, bx + 9, by + h / 2 + 1);
+  ctx.fillText(txt, bx + 9, by + h / 2 + 1, w - 18);
 }
 let lastFrame = 0;
 function frame(t) {
@@ -1046,11 +1061,7 @@ function frame(t) {
         .value.trim()
         .replace(/^(?:y|f\s*\(\s*x\s*\))\s*=\s*/i, "");
     if (v && S.pf && (!S.busy || A?.col === YEL))
-      bubble(
-        "y = " + (v.length > 34 ? v.slice(0, 33) + "…" : v),
-        sx(S.launchX),
-        sy(S.launchY) - U() * 1.25,
-      );
+      bubble("y = " + (v.length > 34 ? v.slice(0, 33) + "…" : v), sx(S.launchX), sy(S.launchY));
   }
   if (A) {
     const sp = Math.min(1, (A.v || 0) / 34);
